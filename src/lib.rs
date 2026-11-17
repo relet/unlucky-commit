@@ -661,7 +661,7 @@ impl ProcessedCommit {
         &self.data[self.commit_range.clone()]
     }
 
-    fn as_partially_hashed_commit<H: GitHashFn>(&mut self) -> PartiallyHashedCommit<H> {
+    fn as_partially_hashed_commit<H: GitHashFn>(&mut self) -> PartiallyHashedCommit<'_, H> {
         let (static_blocks, dynamic_blocks) =
             as_chunks_mut::<H>(&mut self.data[..]).split_at_mut(self.num_static_blocks);
 
