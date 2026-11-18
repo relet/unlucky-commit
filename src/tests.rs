@@ -817,6 +817,10 @@ fn parse_hash_spec_three_and_a_half_bytes() {
         Ok(HashSpec::<Sha1> {
             mask: [0xff_ff_ff_f0, 0, 0, 0, 0],
             data: [0x8f_1e_42_80, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -828,6 +832,10 @@ fn parse_hash_spec_two_bytes() {
         Ok(HashSpec::<Sha1> {
             mask: [0xff_ff_00_00, 0, 0, 0, 0],
             data: [0x8f_1e_00_00, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -839,6 +847,10 @@ fn parse_hash_spec_four_bytes() {
         Ok(HashSpec::<Sha1> {
             mask: [0xff_ff_ff_ff, 0, 0, 0, 0],
             data: [0x8f_1e_42_8e, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -850,6 +862,10 @@ fn parse_hash_spec_only_half_byte() {
         Ok(HashSpec::<Sha1> {
             mask: [0xf0_00_00_00, 0, 0, 0, 0],
             data: [0x80_00_00_00, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -861,6 +877,10 @@ fn parse_hash_spec_multi_word_inexact() {
         Ok(HashSpec::<Sha1> {
             data: [0xab_cd_ef_00, 0x12_34_00_00, 0, 0, 0],
             mask: [0xff_ff_ff_ff, 0xff_ff_00_00, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -872,6 +892,10 @@ fn parse_hash_spec_multi_word_inexact_sha256() {
         Ok(HashSpec::<Sha256> {
             data: [0xab_cd_ef_00, 0x12_34_00_00, 0, 0, 0, 0, 0, 0],
             mask: [0xff_ff_ff_ff, 0xff_ff_00_00, 0, 0, 0, 0, 0, 0],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
         })
     )
 }
@@ -883,6 +907,10 @@ fn parse_hash_spec_multi_word_exact() {
         Ok(HashSpec::<Sha1> {
             data: [0xab_cd_ef_00, 0x12_34_56_78, 0, 0, 0],
             mask: [0xff_ff_ff_ff, 0xff_ff_ff_ff, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -894,6 +922,10 @@ fn parse_hash_spec_empty() {
         Ok(HashSpec::<Sha1> {
             data: [0; 5],
             mask: [0; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -905,6 +937,10 @@ fn parse_hash_spec_odd_chars() {
         Ok(HashSpec::<Sha1> {
             data: [0xab_cd_ef_50, 0, 0, 0, 0],
             mask: [0xff_ff_ff_f0, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -916,6 +952,10 @@ fn parse_hash_spec_capital_letters() {
         Ok(HashSpec::<Sha1> {
             data: [0xab_cd_ef_b0, 0, 0, 0, 0],
             mask: [0xff_ff_ff_f0, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -948,7 +988,11 @@ fn parse_hash_spec_exact_length_match() {
                 0x12_34_56_78,
                 0x12_34_56_78
             ],
-            mask: [0xff_ff_ff_ff; 5]
+            mask: [0xff_ff_ff_ff; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -985,7 +1029,11 @@ fn parse_hash_spec_too_long_for_sha1_but_ok_for_sha256() {
                 0xf0_00_00_00,
                 0,
                 0
-            ]
+            ],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
         })
     )
 }
@@ -1014,6 +1062,10 @@ fn parse_hash_spec_trailing_underscore_in_word_sha1() {
         Ok(HashSpec::<Sha1> {
             data: [0x12345670, 0x12345670, 0, 0, 0],
             mask: [0xfffffff0, 0xfffffff0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -1025,6 +1077,10 @@ fn parse_hash_spec_trailing_underscore_in_word_sha256() {
         Ok(HashSpec::<Sha256> {
             data: [0x12345670, 0x12345670, 0, 0, 0, 0, 0, 0],
             mask: [0xfffffff0, 0xfffffff0, 0, 0, 0, 0, 0, 0],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
         })
     )
 }
@@ -1036,6 +1092,10 @@ fn parse_hash_spec_leading_underscore_in_word() {
         Ok(HashSpec::<Sha1> {
             data: [0x01234567, 0x01234567, 0, 0, 0],
             mask: [0x0fffffff, 0x0fffffff, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -1047,6 +1107,10 @@ fn parse_hash_spec_mixed_underscores_in_word() {
         Ok(HashSpec::<Sha1> {
             data: [0x10203040, 0x50607080, 0x90a0b0c0, 0xd0e0f000, 0xf00d0000],
             mask: [0xf0f0f0f0, 0xf0f0f0f0, 0xf0f0f0f0, 0xf0f0f0f0, 0xffff0000],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
         })
     )
 }
@@ -1058,6 +1122,415 @@ fn parse_hash_spec_all_underscores() {
         Ok(HashSpec::<Sha256> {
             data: [0; 8],
             mask: [0; 8],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
         })
+    )
+}
+
+#[test]
+fn parse_hash_spec_decimal_digit_classes() {
+    assert_eq!(
+        "nnn".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_80_00_00, 0, 0, 0, 0],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: true,
+        })
+    )
+}
+
+#[test]
+fn parse_hash_spec_mixed_class_and_exact_nibbles() {
+    assert_eq!(
+        "1n_x".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0x10_00_00_00, 0, 0, 0, 0],
+            mask: [0xf0_00_00_00, 0, 0, 0, 0],
+            nibble_classes: [0x08_08_00_00, 0, 0, 0, 0],
+            hex_letter_nibbles: [0x00_08_00_00, 0, 0, 0, 0],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: true,
+        })
+    )
+}
+
+#[test]
+fn parse_hash_spec_capital_class_letters() {
+    assert_eq!(
+        "xN".parse(),
+        Ok(HashSpec::<Sha256> {
+            data: [0; 8],
+            mask: [0; 8],
+            nibble_classes: [0x88_00_00_00, 0, 0, 0, 0, 0, 0, 0],
+            hex_letter_nibbles: [0x80_00_00_00, 0, 0, 0, 0, 0, 0, 0],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: true,
+        })
+    )
+}
+
+#[test]
+fn parse_hash_spec_invalid_class_like_chars() {
+    // Only lowercase and uppercase 'n'/'x' are allowed as class placeholders
+    assert_eq!(
+        "abcdeg".parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::InvalidCharacter('g'))
+    )
+}
+
+#[test]
+fn hash_spec_matches_decimal_digit_nibble() {
+    assert!("n"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x91234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_decimal_digit_nibble_mismatch() {
+    // 'a' is a hex character but not a decimal digit
+    assert!(!"n"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xa1234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_hex_letter_nibble() {
+    assert!("x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xc1234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_hex_letter_nibble_mismatch() {
+    // '8' and '9' are hex characters but not hex letters
+    assert!(!"x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x81234567, 0, 0, 0, 0]));
+    assert!(!"x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x91234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_mixed_exact_and_class_nibbles() {
+    assert!("f8x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xf8ab1234, 0, 0, 0, 0]));
+    // The nibble constrained to 'x' is a digit
+    assert!(!"f8x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xf89b1234, 0, 0, 0, 0]));
+    // One of the exact nibbles doesn't match
+    assert!(!"f8x"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xf7ab1234, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_class_constraints_across_full_word() {
+    assert!("nnnnnnnx"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x1234567a, 0, 0, 0, 0]));
+    // The nibble constrained to 'x' is a digit
+    assert!(!"nnnnnnnx"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x12345678, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_class_constraints_in_second_word() {
+    assert!("nnnnnnnnnnnnnnnx"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x12345678, 0x0000000e, 0, 0, 0]));
+    // The nibble constrained to 'x' is a digit
+    assert!(!"nnnnnnnnnnnnnnnx"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x12345678, 0x00000009, 0, 0, 0]))
+}
+
+#[test]
+fn search_success_with_nibble_classes_in_spec() {
+    let found_commit = HashSearchWorker::<Sha1>::new(
+        format!(
+            test_commit_without_signature!(),
+            static_padding = "",
+            dynamic_padding = ""
+        )
+        .as_bytes(),
+        "nnnnnx".parse().unwrap(),
+    )
+    .with_capped_search_space(1 << 20)
+    .search()
+    .unwrap();
+
+    let hash = found_commit.hex_hash();
+    assert!(
+        hash.as_bytes()[..5].iter().all(|&byte| byte.is_ascii_digit())
+            && matches!(hash.as_bytes()[5], b'a'..=b'f'),
+        "found commit with hash {}, which doesn't match the 'nnnnnx' spec",
+        hash
+    );
+    assert_eq!(GitCommit::<Sha1>::new(found_commit.object()).hex_hash(), hash);
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_nibble_classes_gpu_cpu_parity() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e42nx".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e42nx".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
+    )
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_nibble_classes_gpu_cpu_parity_sha256() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84635x".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84635x".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
+    )
+}
+
+#[test]
+fn parse_hash_spec_positive_digit_classes() {
+    assert_eq!(
+        "ppp".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_80_00_00, 0, 0, 0, 0],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0x88_80_00_00, 0, 0, 0, 0],
+            has_nibble_classes: true,
+        })
+    )
+}
+
+#[test]
+fn parse_hash_spec_all_three_classes() {
+    assert_eq!(
+        "npx".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_80_00_00, 0, 0, 0, 0],
+            hex_letter_nibbles: [0x00_80_00_00, 0, 0, 0, 0],
+            positive_digit_nibbles: [0x08_00_00_00, 0, 0, 0, 0],
+            has_nibble_classes: true,
+        })
+    )
+}
+
+#[test]
+fn hash_spec_matches_positive_digit_nibble() {
+    assert!("p"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x91234567, 0, 0, 0, 0]));
+    assert!("p"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x11234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_positive_digit_nibble_mismatch() {
+    // 0 and 'a' are not positive decimal digits
+    assert!(!"p"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x01234567, 0, 0, 0, 0]));
+    assert!(!"p"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0xa1234567, 0, 0, 0, 0]))
+}
+
+#[test]
+fn hash_spec_matches_combined_digit_classes() {
+    // Nibble 0 is any decimal digit; nibble 1 is a positive digit
+    assert!("np"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x12000000, 0, 0, 0, 0]));
+    // Nibble 1 is 0, which isn't a positive digit
+    assert!(!"np"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x00000000, 0, 0, 0, 0]));
+    // Nibble 1 is 'a', which isn't a positive digit
+    assert!(!"np"
+        .parse::<HashSpec<Sha1>>()
+        .unwrap()
+        .matches(&[0x9a000000, 0, 0, 0, 0]))
+}
+
+#[test]
+fn search_success_with_positive_digit_in_spec() {
+    let found_commit = HashSearchWorker::<Sha1>::new(
+        format!(
+            test_commit_without_signature!(),
+            static_padding = "",
+            dynamic_padding = ""
+        )
+        .as_bytes(),
+        "pnnnnx".parse().unwrap(),
+    )
+    .with_capped_search_space(1 << 20)
+    .search()
+    .unwrap();
+
+    let hash = found_commit.hex_hash();
+    assert!(
+        matches!(hash.as_bytes()[0], b'1'..=b'9')
+            && hash.as_bytes()[1..5].iter().all(|&byte| byte.is_ascii_digit())
+            && matches!(hash.as_bytes()[5], b'a'..=b'f'),
+        "found commit with hash {}, which doesn't match the 'pnnnnx' spec",
+        hash
+    );
+    assert_eq!(GitCommit::<Sha1>::new(found_commit.object()).hex_hash(), hash);
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_positive_digit_gpu_cpu_parity() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e42px".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e42px".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
+    )
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_positive_digit_gpu_cpu_parity_sha256() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84635px".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84635px".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
     )
 }

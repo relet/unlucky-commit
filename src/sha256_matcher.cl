@@ -9,9 +9,29 @@ __constant uint PADDING_CHUNKS[16] = {
     0x09092020, 0x09092009, 0x09090920, 0x09090909,
 };
 
+// Returns a nonzero value iff the hash word violates one of its per-nibble character-class
+// constraints ("n" = decimal digit 0-9, "x" = hex letter a-f, "p" = decimal digit 1-9). Bit 3
+// of each nibble of `hash_word & ((hash_word << 1) | (hash_word << 2))` is set iff the nibble
+// is in the range a-f, and bit 3 of each nibble of
+// `hash_word | (hash_word << 1) | (hash_word << 2) | (hash_word << 3)` is set iff the nibble
+// is nonzero. A nibble violates an "n" constraint iff it's in a-f, and violates an "x"
+// constraint iff it isn't in a-f; the xor/and with the class masks encodes both cases. A
+// nibble violates a "p" constraint iff it's in a-f or it's 0. This should be kept in sync with
+// the `matches_nibble_classes` implementation in lib.rs.
+uint nibble_class_violations(uint hash_word, uint nibble_classes, uint hex_letters, uint positive_digits) {
+    uint hex_letter_bits = hash_word & ((hash_word << 1) | (hash_word << 2));
+    uint nonzero_bits = hash_word | ((hash_word << 1) | (hash_word << 2) | (hash_word << 3));
+    return ((hex_letter_bits ^ hex_letters) & nibble_classes) |
+        (((nonzero_bits ^ 0x88888888u) | hex_letter_bits) & positive_digits);
+}
+
 __kernel void scatter_padding_and_find_match(
     __global uint* hash_spec_data,
     __global uint* hash_spec_mask,
+    __global uint* hash_spec_nibble_classes,
+    __global uint* hash_spec_hex_letters,
+    __global uint* hash_spec_positive_digits,
+    uint hash_spec_has_nibble_classes,
     __global uint* h,
     ulong base_padding_specifier,
     __global uint16* dynamic_blocks,
@@ -30,6 +50,19 @@ __kernel void scatter_padding_and_find_match(
         sha256_compress(finalized_hash, dynamic_blocks[i]);
     }
 
+    uint nibble_class_violations_accumulator = 0;
+    if (hash_spec_has_nibble_classes) {
+        nibble_class_violations_accumulator =
+            nibble_class_violations(finalized_hash[0], hash_spec_nibble_classes[0], hash_spec_hex_letters[0], hash_spec_positive_digits[0]) |
+            nibble_class_violations(finalized_hash[1], hash_spec_nibble_classes[1], hash_spec_hex_letters[1], hash_spec_positive_digits[1]) |
+            nibble_class_violations(finalized_hash[2], hash_spec_nibble_classes[2], hash_spec_hex_letters[2], hash_spec_positive_digits[2]) |
+            nibble_class_violations(finalized_hash[3], hash_spec_nibble_classes[3], hash_spec_hex_letters[3], hash_spec_positive_digits[3]) |
+            nibble_class_violations(finalized_hash[4], hash_spec_nibble_classes[4], hash_spec_hex_letters[4], hash_spec_positive_digits[4]) |
+            nibble_class_violations(finalized_hash[5], hash_spec_nibble_classes[5], hash_spec_hex_letters[5], hash_spec_positive_digits[5]) |
+            nibble_class_violations(finalized_hash[6], hash_spec_nibble_classes[6], hash_spec_hex_letters[6], hash_spec_positive_digits[6]) |
+            nibble_class_violations(finalized_hash[7], hash_spec_nibble_classes[7], hash_spec_hex_letters[7], hash_spec_positive_digits[7]);
+    }
+
     if (
         (finalized_hash[0] & hash_spec_mask[0]) == hash_spec_data[0] &&
         (finalized_hash[1] & hash_spec_mask[1]) == hash_spec_data[1] &&
@@ -38,7 +71,8 @@ __kernel void scatter_padding_and_find_match(
         (finalized_hash[4] & hash_spec_mask[4]) == hash_spec_data[4] &&
         (finalized_hash[5] & hash_spec_mask[5]) == hash_spec_data[5] &&
         (finalized_hash[6] & hash_spec_mask[6]) == hash_spec_data[6] &&
-        (finalized_hash[7] & hash_spec_mask[7]) == hash_spec_data[7]
+        (finalized_hash[7] & hash_spec_mask[7]) == hash_spec_data[7] &&
+        nibble_class_violations_accumulator == 0
     ) {
         atomic_cmpxchg(successful_match_receiver, UINT_MAX, get_global_id(0));
     }

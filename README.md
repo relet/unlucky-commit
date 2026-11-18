@@ -30,6 +30,8 @@ $ git log
 
 The command-line argument can also contain `_` placeholders (e.g. `lucky_commit 00_111`), indicating that the hash is allowed to have any hex character in the given slot.
 
+In addition, `n` requires a decimal digit (0-9) in the given slot, `x` requires a hex letter (a-f), and `p` requires a positive decimal digit (1-9). For example, `lucky_commit xxxxxx` will find a commit hash starting with 6 letters (great for words like `facade`), and `lucky_commit 0ennnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn` will find a [PHP magic hash](https://www.php.net/manual/en/language.operators.comparison.php) — a hash of the form `0e` followed by only digits, which compares equal to `0` under PHP's loose comparison rules.
+
 ## Why?
 
 ¯\\\_(ツ)\_/¯

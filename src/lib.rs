@@ -117,11 +117,27 @@ struct PartiallyHashedCommit<'a, H: GitHashFn> {
 #[derive(Debug, PartialEq, Clone)]
 pub struct HashSpec<H: GitHashFn> {
     /// The data in the desired hash, as split into big-endian four-byte chunks.
-    /// All bits that are unspecified (e.g. bits corresponding to the end of the hash, when only a prefix is being matched)
-    /// are set to zero.
+    /// All bits that are unspecified (e.g. bits corresponding to the end of the hash, when only a
+    /// prefix is being matched, or bits corresponding to a nibble constrained to a character class
+    /// rather than to a specific value) are set to zero.
     data: H::State,
     /// Mask containing bits set to 1 if the bit at that position is specified, and 0 otherwise.
     mask: H::State,
+    /// Bit 3 of each four-bit slot is set to 1 if the corresponding hash nibble is constrained to
+    /// a class of values ("n" = decimal digits 0-9, "x" = hex letters a-f, or "p" = decimal digits
+    /// 1-9), and all other bits are set to 0. Nibble classes can't be encoded in the `data` and
+    /// `mask` bit masks, because e.g. the set {0, 1, ..., 9} of allowed values isn't defined by
+    /// fixing individual bits.
+    nibble_classes: H::State,
+    /// Same layout as `nibble_classes`, but only containing the bits for nibbles constrained
+    /// to "x" (hex letters a-f).
+    hex_letter_nibbles: H::State,
+    /// Same layout as `nibble_classes`, but only containing the bits for nibbles constrained
+    /// to "p" (decimal digits 1-9).
+    positive_digit_nibbles: H::State,
+    /// Whether any nibble is constrained to a character class. Cached so that hash specs without
+    /// class constraints can skip the class-matching step entirely.
+    has_nibble_classes: bool,
     // For example, the sha1 hash prefix "deadbeef123" corresponds to the
     // following spec:
     //   HashSpec { data: [0xdeadbeef, 0x12300000, 0, 0, 0], mask: [0xffffffff, 0xfff00000, 0, 0, 0] }
@@ -133,7 +149,8 @@ pub struct HashSpec<H: GitHashFn> {
 pub enum ParseHashSpecErr {
     /// The input string is longer than a hash with the specified algorithm
     TooLong,
-    /// The input string contains characters which are neither hex characters nor '_'.
+    /// The input string contains characters which are neither hex characters nor one of the
+    /// allowed placeholder characters ('_', 'n', 'x', or 'p').
     InvalidCharacter(char),
 }
 
@@ -176,6 +193,11 @@ pub trait GitHashFn: private::Sealed + Debug + Send + Clone + Eq + 'static {
     /// 1. A pointer to the `data` in the desired hash spec (pointing to the appropriate
     ///    number of bytes for the given hash algorithm)
     /// 1. A pointer to the `mask` of the desired hash spec
+    /// 1. A pointer to the `nibble_classes` of the desired hash spec (see the `HashSpec`
+    ///    documentation for the format)
+    /// 1. A pointer to the `hex_letter_nibbles` of the desired hash spec
+    /// 1. A pointer to the `positive_digit_nibbles` of the desired hash spec
+    /// 1. A flag indicating whether the desired hash spec has any nibble-class constraints
     /// 1. The "base padding specifier" for the current run, which determines which padding will
     ///    be attempted. The padding specifier used by any given thread is equal to the base
     ///    specifier plus that thread's ID.
@@ -454,6 +476,31 @@ impl<H: GitHashFn> HashSearchWorker<H> {
             .arg(
                 &Buffer::builder()
                     .queue(queue.clone())
+                    .len(hash_spec.nibble_classes.as_ref().len())
+                    .flags(MemFlags::READ_ONLY)
+                    .copy_host_slice(hash_spec.nibble_classes.as_ref())
+                    .build()?,
+            )
+            .arg(
+                &Buffer::builder()
+                    .queue(queue.clone())
+                    .len(hash_spec.hex_letter_nibbles.as_ref().len())
+                    .flags(MemFlags::READ_ONLY)
+                    .copy_host_slice(hash_spec.hex_letter_nibbles.as_ref())
+                    .build()?,
+            )
+            .arg(
+                &Buffer::builder()
+                    .queue(queue.clone())
+                    .len(hash_spec.positive_digit_nibbles.as_ref().len())
+                    .flags(MemFlags::READ_ONLY)
+                    .copy_host_slice(hash_spec.positive_digit_nibbles.as_ref())
+                    .build()?,
+            )
+            .arg(hash_spec.has_nibble_classes as u32)
+            .arg(
+                &Buffer::builder()
+                    .queue(queue.clone())
                     .len(partially_hashed_commit.intermediate_state.as_ref().len())
                     .flags(MemFlags::READ_ONLY)
                     .copy_host_slice(partially_hashed_commit.intermediate_state.as_ref())
@@ -729,26 +776,92 @@ impl<H: GitHashFn> HashSpec<H> {
             .map(|(&hash_word, &mask_word)| hash_word & mask_word)
             .zip(self.data.as_ref().iter())
             .all(|(masked_hash_word, &hash_spec_word)| masked_hash_word == hash_spec_word)
+            && self.matches_nibble_classes(hash)
+    }
+
+    /// Checks the nibble-class constraints ("n" = decimal digit 0-9, "x" = hex letter a-f,
+    /// "p" = decimal digit 1-9), which are stored separately from the `data`/`mask` bit masks.
+    #[inline(always)]
+    fn matches_nibble_classes(&self, hash: &H::State) -> bool {
+        if !self.has_nibble_classes {
+            return true;
+        }
+
+        hash.as_ref()
+            .iter()
+            .zip(self.nibble_classes.as_ref().iter())
+            .zip(self.hex_letter_nibbles.as_ref().iter())
+            .zip(self.positive_digit_nibbles.as_ref().iter())
+            .all(
+                |(((&hash_word, &nibble_class_word), &hex_letter_word), &positive_digit_word)| {
+                    // Bit 3 of each nibble of `hash_word & ((hash_word << 1) | (hash_word << 2))`
+                    // is set iff the nibble is in the range a-f, and bit 3 of each nibble of
+                    // `hash_word | (hash_word << 1) | (hash_word << 2) | (hash_word << 3)` is set
+                    // iff the nibble is nonzero. (If b3b2b1b0 are the bits of the nibble, those
+                    // bits are b3 & (b2 | b1) and b3 | b2 | b1 | b0, respectively.)
+                    //
+                    // A nibble violates an "n" constraint iff it's in a-f, and violates an "x"
+                    // constraint iff it isn't in a-f; the xor/and with the class masks encodes
+                    // both cases. A nibble violates a "p" constraint iff it's in a-f or it's 0.
+                    let hex_letters = hash_word & ((hash_word << 1) | (hash_word << 2));
+                    let nonzero = hash_word
+                        | ((hash_word << 1) | (hash_word << 2) | (hash_word << 3));
+                    (((hex_letters ^ hex_letter_word) & nibble_class_word)
+                        | (((nonzero ^ 0x88888888) | hex_letters) & positive_digit_word))
+                        == 0
+                },
+            )
     }
 
     #[cfg(feature = "opencl")]
     fn estimated_attempts_needed(&self) -> u64 {
-        2u64.saturating_pow(
-            self.mask
-                .as_ref()
-                .iter()
-                .map(|word| word.count_ones())
-                .sum(),
-        )
+        let mut specified_bits: u32 = self
+            .mask
+            .as_ref()
+            .iter()
+            .map(|word| word.count_ones())
+            .sum();
+        // Each class-constrained nibble also rules out some fraction of possible values:
+        // log2(16/10) ≈ 0.68 bits per "n" nibble, log2(16/6) ≈ 1.42 bits per "x" nibble, and
+        // log2(16/9) ≈ 0.83 bits per "p" nibble. (Multiplying the nibble counts by 43/64, 91/64,
+        // and 53/64 approximates this.)
+        specified_bits += self
+            .nibble_classes
+            .as_ref()
+            .iter()
+            .zip(self.hex_letter_nibbles.as_ref().iter())
+            .zip(self.positive_digit_nibbles.as_ref().iter())
+            .map(
+                |((&nibble_class_word, &hex_letter_word), &positive_digit_word)| {
+                    let num_hex_letter_nibbles = (nibble_class_word & hex_letter_word).count_ones();
+                    let num_positive_digit_nibbles =
+                        (nibble_class_word & positive_digit_word).count_ones();
+                    let num_decimal_digit_nibbles =
+                        (nibble_class_word & !hex_letter_word & !positive_digit_word).count_ones();
+                    (num_decimal_digit_nibbles * 43
+                        + num_hex_letter_nibbles * 91
+                        + num_positive_digit_nibbles * 53)
+                        / 64
+                },
+            )
+            .sum::<u32>();
+        2u64.saturating_pow(specified_bits)
     }
 }
 
 impl<H: GitHashFn> FromStr for HashSpec<H> {
     type Err = ParseHashSpecErr;
-    /// Parses a HashSpec from a string. The string must only contain hex characters (0-9, a-f, A-F), indicating the hex
-    /// value that the hash should have at a given position, or `_`, indicating that the hash can have any value at the given
-    /// position. All positions in the hash beyond the length of the string are treated as unspecified (equivalent to if the
-    /// string was right-padded with `_`).
+    /// Parses a HashSpec from a string. The string must only contain:
+    /// * hex characters (0-9, a-f, A-F), indicating the hex value that the hash should have at a
+    ///   given position;
+    /// * `_`, indicating that the hash can have any value at the given position;
+    /// * `n` or `N`, indicating that the hash must have a decimal digit (0-9) at the given position;
+    /// * `x` or `X`, indicating that the hash must have a hex letter (a-f) at the given position.
+    /// * `p` or `P`, indicating that the hash must have a positive decimal digit (1-9) at the
+    ///   given position.
+    ///
+    /// All positions in the hash beyond the length of the string are treated as unspecified
+    /// (equivalent to if the string was right-padded with `_`).
     fn from_str(prefix_string: &str) -> Result<Self, Self::Err> {
         let max_hex_character_length = mem::size_of::<H::State>() * 2;
         if prefix_string.chars().count() > max_hex_character_length {
@@ -759,6 +872,10 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
             // Zero-initialize the data and mask
             data: H::State::default(),
             mask: H::State::default(),
+            nibble_classes: H::State::default(),
+            hex_letter_nibbles: H::State::default(),
+            positive_digit_nibbles: H::State::default(),
+            has_nibble_classes: false,
         };
         prefix_string
             .chars()
@@ -768,27 +885,59 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
             // Split it into 8-hex-character chunks
             .collect::<Vec<_>>()
             .chunks(8)
-            // Associate each 8-hex-character chunk with corresponding 32-bit word of the hash spec
-            .zip(parsed_hash_spec.data.as_mut())
-            .zip(parsed_hash_spec.mask.as_mut())
-            .try_for_each(|((hash_spec_chunk, data_word), mask_word)| {
+            // Associate each 8-hex-character chunk with the corresponding 32-bit words of the hash spec
+            .enumerate()
+            .try_for_each(|(word_index, hash_spec_chunk)| {
+                let data_word = &mut parsed_hash_spec.data.as_mut()[word_index];
+                let mask_word = &mut parsed_hash_spec.mask.as_mut()[word_index];
+                let nibble_class_word = &mut parsed_hash_spec.nibble_classes.as_mut()[word_index];
+                let hex_letter_word = &mut parsed_hash_spec.hex_letter_nibbles.as_mut()[word_index];
+                let positive_digit_word =
+                    &mut parsed_hash_spec.positive_digit_nibbles.as_mut()[word_index];
+
                 hash_spec_chunk
                     .iter()
                     .zip((0..32).step_by(4).rev())
                     .try_for_each(|(&hash_spec_character, slot_bit_offset)| {
-                        // Parse each hex character of the input string and write it to the appropriate slots of the hash spec.
+                        // Parse each character of the input string and write it to the appropriate slots of the hash spec.
                         if let Some(hex_character_value) = hash_spec_character.to_digit(16) {
                             *data_word |= hex_character_value << slot_bit_offset;
                             *mask_word |= 0xf << slot_bit_offset;
-                        } else if hash_spec_character != '_' {
-                            // The '_' character in a hash spec is allowed as an "any value is allowed here" placeholder
-                            // (corresponds to a 0 in both the data slot and the mask slot). All other non-hex characters are
-                            // disallowed.
-                            return Err(ParseHashSpecErr::InvalidCharacter(hash_spec_character));
+                        } else {
+                            match hash_spec_character {
+                                // The '_' character is allowed as an "any value is allowed here" placeholder
+                                // (corresponds to a 0 in both the data slot and the mask slot). The 'n', 'x',
+                                // and 'p' characters constrain the nibble to a class of values -- decimal digits
+                                // (0-9) for 'n', hex letters (a-f) for 'x', and decimal digits (1-9) for 'p'.
+                                // Class constraints are recorded in the per-nibble class masks (with bit 3 of
+                                // the nibble's slot set), since sets of values like {0, 1, ..., 9} can't be
+                                // encoded as bit masks. All other non-hex characters are disallowed.
+                                '_' => {}
+                                'n' | 'N' => *nibble_class_word |= 0x8 << slot_bit_offset,
+                                'x' | 'X' => {
+                                    *nibble_class_word |= 0x8 << slot_bit_offset;
+                                    *hex_letter_word |= 0x8 << slot_bit_offset;
+                                }
+                                'p' | 'P' => {
+                                    *nibble_class_word |= 0x8 << slot_bit_offset;
+                                    *positive_digit_word |= 0x8 << slot_bit_offset;
+                                }
+                                _ => {
+                                    return Err(ParseHashSpecErr::InvalidCharacter(
+                                        hash_spec_character,
+                                    ))
+                                }
+                            }
                         }
                         Ok(())
                     })
             })?;
+
+        parsed_hash_spec.has_nibble_classes = parsed_hash_spec
+            .nibble_classes
+            .as_ref()
+            .iter()
+            .any(|&word| word != 0);
 
         Ok(parsed_hash_spec)
     }
@@ -805,7 +954,7 @@ impl Display for ParseHashSpecErr {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match *self {
             Self::TooLong => write!(f, "hash spec can't be longer than an actual hash"),
-            Self::InvalidCharacter(c) => write!(f, "hash spec contains invalid character '{}' (only hex characters and underscores are allowed)", c),
+            Self::InvalidCharacter(c) => write!(f, "hash spec contains invalid character '{}' (only hex characters, '_', 'n', 'x', and 'p' are allowed)", c),
         }
     }
 }

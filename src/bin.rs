@@ -14,8 +14,10 @@ fn usage() -> ! {
         "\
         Usage: lucky_commit [commit-hash-prefix]\n\
         \n\
-        `commit-hash-prefix` must contain hex characters and underscores. An underscore indicates \
-        that the hash may have any value in the given position.
+        `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'x's, and 'p's. An \
+        underscore indicates that the hash may have any value in the given position; 'n' indicates \
+        that it must have a decimal digit (0-9); 'x' indicates that it must have a hex letter \
+        (a-f); and 'p' indicates that it must have a positive decimal digit (1-9).
             "
     );
     process::exit(1)
