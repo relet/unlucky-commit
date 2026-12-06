@@ -92,12 +92,12 @@ struct ProcessedCommit {
 ///
 /// * First, a 20-byte or 32-byte "state vector" is initialized to a constant.
 /// * Next, each each 64-byte block in the input is processed in sequence. The state vector after
-/// processing a block is a convoluted, deteriministic function of (a) the state vector before
-/// processing the block, and (b) the contents of the block. Processing blocks is the main performance
-/// bottleneck of lucky-commit.
+///   processing a block is a convoluted, deteriministic function of (a) the state vector before
+///   processing the block, and (b) the contents of the block. Processing blocks is the main performance
+///   bottleneck of lucky-commit.
 /// * The "hash" of some data is just the contents of the state vector after processing all of
-/// the data (with finalization padding added to the end of the data, as described in the comment
-/// about the `ProcessedCommit` format).
+///   the data (with finalization padding added to the end of the data, as described in the comment
+///   about the `ProcessedCommit` format).
 ///
 /// So there's a big optimization we can do here -- we have to compute a bunch of hashes, but the
 /// only part of the data that we're changing between runs is the dynamic padding, which is very close
@@ -238,10 +238,10 @@ impl GitHashFn for Sha256 {
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
         0x5be0cd19,
     ];
-    type Block = sha2::digest::core_api::Block<sha2::Sha256>;
+    type Block = [u8; 64];
 
     fn compress(state: &mut Self::State, blocks: &[Self::Block]) {
-        sha2::compress256(state, blocks)
+        sha2::block_api::compress256(state, blocks)
     }
 
     #[cfg(feature = "opencl")]
@@ -433,7 +433,7 @@ impl<H: GitHashFn> HashSearchWorker<H> {
                     TypeFlags(DeviceType::GPU)
                         .to_device_list(Some(*platform))
                         .ok()
-                        .and_then(|devices| devices.get(0).cloned())
+                        .and_then(|devices| devices.first().cloned())
                 })
             })
             .ok_or_else(|| ocl::Error::from("No GPU devices found."))?;
@@ -653,20 +653,24 @@ impl ProcessedCommit {
             })
             .unwrap_or(commit.len());
 
-        return insertion_point_plus_preexisting_padding
+        insertion_point_plus_preexisting_padding
             - commit[..insertion_point_plus_preexisting_padding]
                 .iter()
                 .rev()
                 .take_while(|&&byte| byte == b' ' || byte == b'\t' || byte == b'\n')
-                .count();
+                .count()
     }
 
     /// Returns the smallest nonnegative integer `static_padding_length` such that:
-    ///   static_padding_length
+    ///
+    /// ```text
+    /// static_padding_length
     /// + commit_length_before_static_padding
     /// + 8
     /// + (number of digits in the base10 representation of
-    ///       commit_length_excluding_static_padding + static_padding_length)
+    ///     commit_length_excluding_static_padding + static_padding_length)
+    /// ```
+    ///
     /// is a multiple of 64.
     ///
     /// The 8 comes from the length of the word `commit`, plus a space and a null character, in
@@ -748,14 +752,16 @@ impl<'a, H: GitHashFn> PartiallyHashedCommit<'a, H> {
         };
 
         self.dynamic_padding_mut()
-            .chunks_exact_mut(8)
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
             .zip(padding_specifier.to_le_bytes().iter())
             .for_each(|(padding_chunk, &padding_specifier_byte)| {
                 // An padding specifier is represented by an integer in the range [0, 2 ** 48).
                 // The 48-byte dynamic padding string is mapped from the 48-bit specifier such that
                 // each byte of padding is a [space/tab] if the corresponding little-endian bit of
                 // the specifier is a [0/1], respectively.
-                padding_chunk.copy_from_slice(&PADDING_CHUNKS[padding_specifier_byte as usize]);
+                *padding_chunk = PADDING_CHUNKS[padding_specifier_byte as usize];
             })
     }
 
@@ -1031,11 +1037,9 @@ fn encode_into_opencl_vector<H: GitHashFn>(data: H::Block) -> Uint16 {
     words.into()
 }
 
-// This is a modified implementation of std::slice::as_chunks_mut. It's copied because the
-// standard library function is not yet stable. As a local safety invariant, `Block` is expected
-// to be layout-identical to `[u8; 64]`. (It's a generic parameter because the `GenericArray` subdependency
-// could technically end up being at different versions between the sha1 and sha2 crates, which would cause
-// compile errors if the sha1 version of `GenericArray` gets passed to sha2 methods.
+// Reinterprets a byte slice as a slice of 64-byte hash blocks.
+// Generic over `H::Block` because `sha-1` takes `GenericArray<u8, U64>` while `sha2` takes `[u8; 64]`.
+// Safety invariant: `H::Block` must be layout-equivalent to `[u8; 64]` (checked by assertions below).
 fn as_chunks_mut<H: GitHashFn>(slice: &mut [u8]) -> &mut [H::Block] {
     assert_eq!(mem::size_of::<H::Block>(), 64);
     assert_eq!(mem::align_of::<H::Block>(), mem::align_of::<u8>());
@@ -1059,7 +1063,10 @@ fn as_chunks_mut<H: GitHashFn>(slice: &mut [u8]) -> &mut [H::Block] {
 // (the padding happens to be the same for both)
 fn sha_finalization_padding(data_length: usize) -> impl IntoIterator<Item = u8> {
     iter::once(0x80)
-        .chain(iter::repeat(0).take((55 - data_length as isize).rem_euclid(64) as usize))
+        .chain(iter::repeat_n(
+            0,
+            (55 - data_length as isize).rem_euclid(64) as usize,
+        ))
         .chain(<[u8; 8]>::into_iter((data_length as u64 * 8).to_be_bytes()))
 }
 

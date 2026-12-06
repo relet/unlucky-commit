@@ -1,5 +1,3 @@
-use std::iter::repeat;
-
 use super::*;
 
 macro_rules! test_commit_without_signature {
@@ -150,7 +148,7 @@ fn search_success_without_gpg_signature() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "  \t                                             "
             )
             .into_bytes(),
@@ -176,7 +174,7 @@ fn search_success_sha256_without_gpg_signature() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "      \t                                         "
             )
             .into_bytes(),
@@ -205,7 +203,7 @@ fn search_success_with_placeholders_in_spec() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "  \t                                             "
             )
             .into_bytes(),
@@ -231,7 +229,7 @@ fn search_success_after_many_iterations() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding =
                     "\t\t\t\t\t\t \t \t\t\t    \t \t \t\t\t\t                        "
             )
@@ -260,7 +258,7 @@ fn search_success_with_large_padding_specifier() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "\t  \t \t                                         \t"
             )
             .into_bytes(),
@@ -288,7 +286,7 @@ fn search_success_with_full_spec_and_no_capped_space() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "  \t                                             "
             )
             .into_bytes(),
@@ -386,7 +384,7 @@ fn search_success_with_multi_word_spec() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "  \t                                             "
             )
             .into_bytes(),
@@ -412,7 +410,7 @@ fn search_success_with_multi_word_spec_sha256() {
         Some(GitCommit {
             object: format!(
                 test_commit_without_signature!(),
-                static_padding = repeat(" ").take(61).collect::<String>(),
+                static_padding = " ".repeat(61),
                 dynamic_padding = "      \t                                         "
             )
             .into_bytes(),
@@ -513,7 +511,7 @@ fn search_success_with_gpg_signature() {
         Some(GitCommit {
             object: format!(
                 test_commit_with_signature!(),
-                static_padding = repeat(" ").take(31).collect::<String>(),
+                static_padding = " ".repeat(31),
                 dynamic_padding = "      \t\t                                        "
             )
             .into_bytes(),
@@ -594,8 +592,8 @@ fn processed_commit_without_gpg_signature() {
         .commit(),
         format!(
             test_commit_without_signature!(),
-            static_padding = repeat(" ").take(61).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>()
+            static_padding = " ".repeat(61),
+            dynamic_padding = "\t".repeat(48)
         )
         .into_bytes()
     )
@@ -615,8 +613,8 @@ fn processed_commit_with_gpg_signature() {
         .commit(),
         format!(
             test_commit_with_signature!(),
-            static_padding = repeat(" ").take(31).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>(),
+            static_padding = " ".repeat(31),
+            dynamic_padding = "\t".repeat(48),
         )
         .into_bytes()
     );
@@ -628,16 +626,16 @@ fn processed_commit_already_padded() {
         ProcessedCommit::new(
             format!(
                 test_commit_with_signature!(),
-                static_padding = repeat(" ").take(4).collect::<String>(),
-                dynamic_padding = repeat("\t").take(100).collect::<String>()
+                static_padding = " ".repeat(4),
+                dynamic_padding = "\t".repeat(100)
             )
             .as_bytes()
         )
         .commit(),
         format!(
             test_commit_with_signature!(),
-            static_padding = repeat(" ").take(31).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>(),
+            static_padding = " ".repeat(31),
+            dynamic_padding = "\t".repeat(48),
         )
         .into_bytes()
     )
@@ -657,8 +655,8 @@ fn process_merge_commit_with_signature() {
         .commit(),
         format!(
             test_commit_with_signature_and_multiple_parents!(),
-            static_padding = repeat(" ").take(47).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>()
+            static_padding = " ".repeat(47),
+            dynamic_padding = "\t".repeat(48)
         )
         .into_bytes()
     );
@@ -678,8 +676,8 @@ fn processed_commit_with_gpg_stuff_in_message() {
         .commit(),
         format!(
             test_commit_with_gpg_stuff_in_message!(),
-            static_padding = repeat(" ").take(42).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>()
+            static_padding = " ".repeat(42),
+            dynamic_padding = "\t".repeat(48)
         )
         .into_bytes(),
     )
@@ -699,8 +697,8 @@ fn processed_commit_with_gpg_stuff_in_email() {
         .commit(),
         format!(
             test_commit_with_gpg_stuff_in_email!(),
-            static_padding = repeat(" ").take(7).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>()
+            static_padding = " ".repeat(7),
+            dynamic_padding = "\t".repeat(48)
         )
         .into_bytes()
     )
@@ -720,8 +718,8 @@ fn processed_commit_pathological_padding_alignment() {
         .commit(),
         format!(
             pathological_commit!(),
-            static_padding = repeat(" ").take(105).collect::<String>(),
-            dynamic_padding = repeat("\t").take(48).collect::<String>(),
+            static_padding = " ".repeat(105),
+            dynamic_padding = "\t".repeat(48),
         )
         .into_bytes()
     )
