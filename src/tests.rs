@@ -1532,3 +1532,448 @@ fn search_success_with_positive_digit_gpu_cpu_parity_sha256() {
         .unwrap()
     )
 }
+
+#[test]
+fn parse_hash_spec_repeat_pepn_sha1() {
+    let parsed: HashSpec<Sha1> = "pepn+".parse().unwrap();
+    assert_eq!(
+        parsed,
+        HashSpec::<Sha1> {
+            data: [0x0e_00_00_00, 0, 0, 0, 0],
+            mask: [0x0f_00_00_00, 0, 0, 0, 0],
+            nibble_classes: [
+                0x80_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+            ],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0x80_80_00_00, 0, 0, 0, 0],
+            has_nibble_classes: true,
+        }
+    );
+    assert_eq!(
+        parsed,
+        format!("pep{}", "n".repeat(37))
+            .parse::<HashSpec<Sha1>>()
+            .unwrap()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_pepn_sha256() {
+    let parsed: HashSpec<Sha256> = "pepn+".parse().unwrap();
+    assert_eq!(
+        parsed,
+        HashSpec::<Sha256> {
+            data: [0x0e_00_00_00, 0, 0, 0, 0, 0, 0, 0],
+            mask: [0x0f_00_00_00, 0, 0, 0, 0, 0, 0, 0],
+            nibble_classes: [
+                0x80_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+            ],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0x80_80_00_00, 0, 0, 0, 0, 0, 0, 0],
+            has_nibble_classes: true,
+        }
+    );
+    assert_eq!(
+        parsed,
+        format!("pep{}", "n".repeat(61))
+            .parse::<HashSpec<Sha256>>()
+            .unwrap()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_hex_digits() {
+    assert_eq!(
+        "0+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0xff_ff_ff_ff; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "1A+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [
+                0x1a_aa_aa_aa,
+                0xaa_aa_aa_aa,
+                0xaa_aa_aa_aa,
+                0xaa_aa_aa_aa,
+                0xaa_aa_aa_aa,
+            ],
+            mask: [0xff_ff_ff_ff; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "f+".parse(),
+        Ok(HashSpec::<Sha256> {
+            data: [0xff_ff_ff_ff; 8],
+            mask: [0xff_ff_ff_ff; 8],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
+        })
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_underscore() {
+    assert_eq!("_+".parse::<HashSpec<Sha1>>(), "".parse());
+    assert_eq!("_+".parse::<HashSpec<Sha256>>(), "".parse());
+    assert_eq!("1_+".parse::<HashSpec<Sha1>>(), "1".parse());
+}
+
+#[test]
+fn parse_hash_spec_repeat_nibble_classes() {
+    assert_eq!(
+        "n+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_88_88_88; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: true,
+        })
+    );
+    assert_eq!("N+".parse::<HashSpec<Sha1>>(), "n+".parse());
+    assert_eq!(
+        "x+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_88_88_88; 5],
+            hex_letter_nibbles: [0x88_88_88_88; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: true,
+        })
+    );
+    assert_eq!("X+".parse::<HashSpec<Sha1>>(), "x+".parse());
+    assert_eq!(
+        "p+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0; 5],
+            nibble_classes: [0x88_88_88_88; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0x88_88_88_88; 5],
+            has_nibble_classes: true,
+        })
+    );
+    assert_eq!("P+".parse::<HashSpec<Sha1>>(), "p+".parse());
+}
+
+#[test]
+fn parse_hash_spec_repeat_suffix_sha1() {
+    let parsed: HashSpec<Sha1> = "_+0000".parse().unwrap();
+    assert_eq!(
+        parsed,
+        HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0, 0, 0, 0, 0x00_00_ff_ff],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        }
+    );
+    assert_eq!(
+        parsed,
+        format!("{}0000", "_".repeat(36))
+            .parse::<HashSpec<Sha1>>()
+            .unwrap()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_suffix_sha256() {
+    let parsed: HashSpec<Sha256> = "_+0000".parse().unwrap();
+    assert_eq!(
+        parsed,
+        HashSpec::<Sha256> {
+            data: [0; 8],
+            mask: [0, 0, 0, 0, 0, 0, 0, 0x00_00_ff_ff],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
+        }
+    );
+    assert_eq!(
+        parsed,
+        format!("{}0000", "_".repeat(60))
+            .parse::<HashSpec<Sha256>>()
+            .unwrap()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_prefix_and_suffix() {
+    assert_eq!(
+        "dead_+beef".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0xde_ad_00_00, 0, 0, 0, 0x00_00_be_ef],
+            mask: [0xff_ff_00_00, 0, 0, 0, 0x00_00_ff_ff],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "dead_+beef".parse(),
+        Ok(HashSpec::<Sha256> {
+            data: [0xde_ad_00_00, 0, 0, 0, 0, 0, 0, 0x00_00_be_ef],
+            mask: [0xff_ff_00_00, 0, 0, 0, 0, 0, 0, 0x00_00_ff_ff],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "0+1".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0, 0, 0, 0, 0x00_00_00_01],
+            mask: [0xff_ff_ff_ff; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "pepn+0".parse::<HashSpec<Sha1>>(),
+        format!("pep{}0", "n".repeat(36)).parse()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_exact_length() {
+    // 39 symbols + '+' fills the final two nibbles of a SHA1 hash with the 39th symbol
+    assert_eq!(
+        format!("{}n+", "0".repeat(38)).parse::<HashSpec<Sha1>>(),
+        format!("{}nn", "0".repeat(38)).parse()
+    );
+    // 40 symbols + '+' fills the final nibble of a SHA1 hash (0 extra copies needed)
+    assert_eq!(
+        format!("{}n+", "0".repeat(39)).parse::<HashSpec<Sha1>>(),
+        format!("{}n", "0".repeat(39)).parse()
+    );
+    // 40 explicit symbols with '+' in the middle (0 extra copies needed)
+    assert_eq!(
+        format!("{}_+0", "0".repeat(38)).parse::<HashSpec<Sha1>>(),
+        format!("{}_0", "0".repeat(38)).parse()
+    );
+    // 64 symbols + '+' fills the final nibble of a SHA256 hash
+    assert_eq!(
+        format!("{}n+", "0".repeat(63)).parse::<HashSpec<Sha256>>(),
+        format!("{}n", "0".repeat(63)).parse()
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_too_long() {
+    let forty_one_symbols = format!("{}n+", "0".repeat(40));
+    assert_eq!(
+        forty_one_symbols.parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::TooLong)
+    );
+    assert_eq!(
+        forty_one_symbols.parse::<HashSpec<Sha256>>(),
+        format!("{}{}", "0".repeat(40), "n".repeat(24)).parse()
+    );
+    let forty_one_with_suffix = format!("{}_+0000", "0".repeat(36));
+    assert_eq!(
+        forty_one_with_suffix.parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::TooLong)
+    );
+    assert_eq!(
+        forty_one_with_suffix.parse::<HashSpec<Sha256>>(),
+        format!("{}{}0000", "0".repeat(36), "_".repeat(24)).parse()
+    );
+    assert_eq!(
+        format!("{}n+", "0".repeat(64)).parse::<HashSpec<Sha256>>(),
+        Err(ParseHashSpecErr::TooLong)
+    );
+}
+
+#[test]
+fn parse_hash_spec_invalid_repeat() {
+    for invalid in [
+        "+",
+        "++",
+        "0++",
+        "+0",
+        "+0000",
+        "0+n+",
+        "0+1+2",
+        "_+0+_+",
+        &format!("{}++", "0".repeat(40)),
+    ] {
+        assert_eq!(
+            invalid.parse::<HashSpec<Sha1>>(),
+            Err(ParseHashSpecErr::InvalidRepeat),
+            "expected InvalidRepeat for {:?}",
+            invalid
+        );
+    }
+    assert_eq!(
+        "g+".parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::InvalidCharacter('g'))
+    );
+    assert_eq!(
+        "0g+".parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::InvalidCharacter('g'))
+    );
+    assert_eq!(
+        "_+00g0".parse::<HashSpec<Sha1>>(),
+        Err(ParseHashSpecErr::InvalidCharacter('g'))
+    );
+}
+
+#[test]
+fn hash_spec_matches_repeat_pepn_sha1() {
+    let spec: HashSpec<Sha1> = "pepn+".parse().unwrap();
+    assert!(spec.matches(&[0x1e200000, 0x12345678, 0x90123456, 0x78901234, 0x56789012]));
+    // First nibble is 0, not a positive digit
+    assert!(!spec.matches(&[0x0e200000, 0x12345678, 0x90123456, 0x78901234, 0x56789012]));
+    // Second nibble is not 'e'
+    assert!(!spec.matches(&[0x1f200000, 0x12345678, 0x90123456, 0x78901234, 0x56789012]));
+    // Third nibble is 0, not a positive digit
+    assert!(!spec.matches(&[0x1e000000, 0x12345678, 0x90123456, 0x78901234, 0x56789012]));
+    // A middle nibble is a hex letter
+    assert!(!spec.matches(&[0x1e200000, 0x12345678, 0x9012a456, 0x78901234, 0x56789012]));
+    // The final nibble is a hex letter
+    assert!(!spec.matches(&[0x1e200000, 0x12345678, 0x90123456, 0x78901234, 0x5678901f]));
+}
+
+#[test]
+fn hash_spec_matches_repeat_pepn_sha256() {
+    let spec: HashSpec<Sha256> = "pepn+".parse().unwrap();
+    assert!(spec.matches(&[
+        0x9e100000, 0x12345678, 0x90123456, 0x78901234, 0x56789012, 0x34567890, 0x12345678,
+        0x90123456
+    ]));
+    // Final nibble of SHA256 hash is a hex letter
+    assert!(!spec.matches(&[
+        0x9e100000, 0x12345678, 0x90123456, 0x78901234, 0x56789012, 0x34567890, 0x12345678,
+        0x9012345a
+    ]));
+}
+
+#[test]
+fn hash_spec_matches_repeat_hex_digit() {
+    let spec: HashSpec<Sha1> = "0+".parse().unwrap();
+    assert!(spec.matches(&[0; 5]));
+    assert!(!spec.matches(&[0, 0, 0, 0, 1]));
+}
+
+#[test]
+fn hash_spec_matches_repeat_suffix() {
+    let spec: HashSpec<Sha1> = "_+0000".parse().unwrap();
+    assert!(spec.matches(&[0xdeadbeef, 0x12345678, 0xabcdef01, 0x23456789, 0xabcd0000]));
+    assert!(!spec.matches(&[0xdeadbeef, 0x12345678, 0xabcdef01, 0x23456789, 0xabcd0001]));
+    assert!(!spec.matches(&[0xdeadbeef, 0x12345678, 0xabcdef01, 0x23456789, 0xabcd1000]));
+
+    let both: HashSpec<Sha1> = "dead_+beef".parse().unwrap();
+    assert!(both.matches(&[0xdead1234, 0x56789abc, 0xdef01234, 0x56789abc, 0x1234beef]));
+    assert!(!both.matches(&[0xdeae1234, 0x56789abc, 0xdef01234, 0x56789abc, 0x1234beef]));
+    assert!(!both.matches(&[0xdead1234, 0x56789abc, 0xdef01234, 0x56789abc, 0x1234beee]));
+}
+
+#[test]
+fn search_success_with_repeat_in_spec() {
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e428ec25b1ea88389165eeb3fbdffbf7cp+".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search(),
+        Some(GitCommit {
+            object: format!(
+                test_commit_without_signature!(),
+                static_padding = " ".repeat(61),
+                dynamic_padding = "  \t                                             "
+            )
+            .into_bytes(),
+            hash: [0x8f1e428e, 0xc25b1ea8, 0x8389165e, 0xeb3fbdff, 0xbf7c3267]
+        })
+    );
+}
+
+#[test]
+fn search_success_with_suffix_repeat_in_spec() {
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "_+bf7c3267".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search(),
+        Some(GitCommit {
+            object: format!(
+                test_commit_without_signature!(),
+                static_padding = " ".repeat(61),
+                dynamic_padding = "  \t                                             "
+            )
+            .into_bytes(),
+            hash: [0x8f1e428e, 0xc25b1ea8, 0x8389165e, 0xeb3fbdff, 0xbf7c3267]
+        })
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "_+0076f9f6".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search(),
+        Some(GitCommit {
+            object: format!(
+                test_commit_without_signature!(),
+                static_padding = " ".repeat(61),
+                dynamic_padding = "      \t                                         "
+            )
+            .into_bytes(),
+            hash: [
+                0x8d84635e, 0x3c969997, 0x8993a0b2, 0x7b144cd1, 0x97abdfdc, 0x88223259, 0x116651b4,
+                0x0076f9f6
+            ]
+        })
+    );
+}

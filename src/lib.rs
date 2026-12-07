@@ -1,4 +1,4 @@
-//! The underlying API of lucky_commit is also exposed as a Rust library, in case anyone
+//! The underlying API of unlucky_commit is also exposed as a Rust library, in case anyone
 //! wants to use it programmatically. However, note that the library API is considered
 //! unstable, and might have backwards-incompatible changes even in minor or patch
 //! releases of the crate. If you use the library interface, pinning to an exact version
@@ -94,7 +94,7 @@ struct ProcessedCommit {
 /// * Next, each each 64-byte block in the input is processed in sequence. The state vector after
 ///   processing a block is a convoluted, deteriministic function of (a) the state vector before
 ///   processing the block, and (b) the contents of the block. Processing blocks is the main performance
-///   bottleneck of lucky-commit.
+///   bottleneck of unlucky_commit.
 /// * The "hash" of some data is just the contents of the state vector after processing all of
 ///   the data (with finalization padding added to the end of the data, as described in the comment
 ///   about the `ProcessedCommit` format).
@@ -152,6 +152,9 @@ pub enum ParseHashSpecErr {
     /// The input string contains characters which are neither hex characters nor one of the
     /// allowed placeholder characters ('_', 'n', 'x', or 'p').
     InvalidCharacter(char),
+    /// The input string contains '+' in an invalid position (at most one '+' may appear, and it
+    /// must follow a symbol to repeat).
+    InvalidRepeat,
 }
 
 /// A git commit
@@ -576,8 +579,8 @@ impl ProcessedCommit {
         let padding_insertion_point = Self::get_padding_insertion_point(original_commit);
 
         // If the commit message already has spaces or tabs where we're putting padding, the most
-        // likely explanation is that the user has run lucky-commit on this commit before. To prevent
-        // commits from repeatedly growing after lucky-commit is run on them, omit the old padding
+        // likely explanation is that the user has run unlucky_commit on this commit before. To prevent
+        // commits from repeatedly growing after unlucky_commit is run on them, omit the old padding
         // rather than piling onto it.
         let replaceable_padding_size = original_commit[padding_insertion_point..]
             .iter()
@@ -862,17 +865,47 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
     ///   given position;
     /// * `_`, indicating that the hash can have any value at the given position;
     /// * `n` or `N`, indicating that the hash must have a decimal digit (0-9) at the given position;
-    /// * `x` or `X`, indicating that the hash must have a hex letter (a-f) at the given position.
+    /// * `x` or `X`, indicating that the hash must have a hex letter (a-f) at the given position;
     /// * `p` or `P`, indicating that the hash must have a positive decimal digit (1-9) at the
-    ///   given position.
+    ///   given position;
+    /// * an optional `+` (at most one), repeating the immediately preceding symbol as many times as
+    ///   needed to fill the rest of the hash (e.g. `0en+` or `_+0000`).
     ///
-    /// All positions in the hash beyond the length of the string are treated as unspecified
-    /// (equivalent to if the string was right-padded with `_`).
+    /// If the string does not contain `+`, all positions in the hash beyond the length of the
+    /// string are treated as unspecified (equivalent to if the string was right-padded with `_`).
     fn from_str(prefix_string: &str) -> Result<Self, Self::Err> {
         let max_hex_character_length = mem::size_of::<H::State>() * 2;
-        if prefix_string.chars().count() > max_hex_character_length {
-            return Err(ParseHashSpecErr::TooLong);
-        }
+        let expanded_chars: Vec<_> = if let Some((before, after)) = prefix_string.split_once('+') {
+            let repeat_char = before
+                .chars()
+                .last()
+                .ok_or(ParseHashSpecErr::InvalidRepeat)?;
+            if after.contains('+') {
+                return Err(ParseHashSpecErr::InvalidRepeat);
+            }
+            let explicit_len = before.chars().count() + after.chars().count();
+            if explicit_len > max_hex_character_length {
+                return Err(ParseHashSpecErr::TooLong);
+            }
+            before
+                .chars()
+                .chain(iter::repeat_n(
+                    repeat_char,
+                    max_hex_character_length - explicit_len,
+                ))
+                .chain(after.chars())
+                .collect()
+        } else {
+            if prefix_string.chars().count() > max_hex_character_length {
+                return Err(ParseHashSpecErr::TooLong);
+            }
+            prefix_string
+                .chars()
+                // Pad the input string out to the length of a hash
+                .chain(iter::repeat('_'))
+                .take(max_hex_character_length)
+                .collect()
+        };
 
         let mut parsed_hash_spec = HashSpec::<H> {
             // Zero-initialize the data and mask
@@ -883,13 +916,8 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
             positive_digit_nibbles: H::State::default(),
             has_nibble_classes: false,
         };
-        prefix_string
-            .chars()
-            // Pad the input string out to the length of a hash
-            .chain(iter::repeat('_'))
-            .take(max_hex_character_length)
+        expanded_chars
             // Split it into 8-hex-character chunks
-            .collect::<Vec<_>>()
             .chunks(8)
             // Associate each 8-hex-character chunk with the corresponding 32-bit words of the hash spec
             .enumerate()
@@ -960,7 +988,15 @@ impl Display for ParseHashSpecErr {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match *self {
             Self::TooLong => write!(f, "hash spec can't be longer than an actual hash"),
-            Self::InvalidCharacter(c) => write!(f, "hash spec contains invalid character '{}' (only hex characters, '_', 'n', 'x', and 'p' are allowed)", c),
+            Self::InvalidCharacter(c) => write!(
+                f,
+                "hash spec contains invalid character '{}' (only hex characters, '_', 'n', 'x', 'p', and '+' are allowed)",
+                c
+            ),
+            Self::InvalidRepeat => write!(
+                f,
+                "hash spec contains invalid '+' (at most one '+' may appear, immediately after a symbol to repeat)"
+            ),
         }
     }
 }

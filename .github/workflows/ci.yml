@@ -31,4 +31,4 @@ jobs:
     - name: Run tests
       run: cargo test --verbose --no-default-features
     - name: Run benchmark
-      run: 'cargo build --release --no-default-features && time target/release/lucky_commit --benchmark'
+      run: 'cargo build --release --no-default-features && time target/release/unlucky_commit --benchmark'

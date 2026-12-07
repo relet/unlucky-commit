@@ -1,6 +1,6 @@
 mod benchmark;
 
-use lucky_commit::{
+use unlucky_commit::{
     GitCommit, GitHashFn, HashSearchWorker, HashSpec, ParseHashSpecErr, Sha1, Sha256,
 };
 use std::{
@@ -12,12 +12,14 @@ use std::{
 fn usage() -> ! {
     eprintln!(
         "\
-        Usage: lucky_commit [commit-hash-prefix]\n\
+        Usage: unlucky_commit [commit-hash-prefix]\n\
         \n\
-        `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'x's, and 'p's. An \
-        underscore indicates that the hash may have any value in the given position; 'n' indicates \
-        that it must have a decimal digit (0-9); 'x' indicates that it must have a hex letter \
-        (a-f); and 'p' indicates that it must have a positive decimal digit (1-9).
+        `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'x's, 'p's, and at \
+        most one '+'. An underscore indicates that the hash may have any value in the given \
+        position; 'n' indicates that it must have a decimal digit (0-9); 'x' indicates that it \
+        must have a hex letter (a-f); 'p' indicates that it must have a positive decimal digit \
+        (1-9); and '+' repeats the preceding symbol to fill the remaining length of the hash \
+        (e.g. '0en+' or '_+0000').
             "
     );
     process::exit(1)
@@ -37,13 +39,13 @@ fn main() -> Result<(), ParseHashSpecErr> {
 
     let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
     if looks_like_sha256_repository(&existing_commit) {
-        run_lucky_commit::<Sha256>(&existing_commit, maybe_prefix)
+        run_unlucky_commit::<Sha256>(&existing_commit, maybe_prefix)
     } else {
-        run_lucky_commit::<Sha1>(&existing_commit, maybe_prefix)
+        run_unlucky_commit::<Sha1>(&existing_commit, maybe_prefix)
     }
 }
 
-fn run_lucky_commit<H: GitHashFn>(
+fn run_unlucky_commit<H: GitHashFn>(
     existing_commit: &[u8],
     maybe_prefix: Option<&str>,
 ) -> Result<(), ParseHashSpecErr> {
@@ -71,7 +73,7 @@ fn run_lucky_commit<H: GitHashFn>(
             &[
                 "update-ref",
                 "-m",
-                "amend with lucky_commit",
+                "amend with unlucky_commit",
                 "HEAD",
                 &new_hash,
                 &GitCommit::<H>::new(existing_commit).hex_hash(),
