@@ -1,4 +1,5 @@
 mod benchmark;
+mod words;
 
 use unlucky_commit::{
     GitCommit, GitHashFn, HashSearchWorker, HashSpec, ParseHashSpecErr, Sha1, Sha256,
@@ -6,13 +7,18 @@ use unlucky_commit::{
 use std::{
     env,
     io::Write,
+    path::Path,
     process::{self, Command, Stdio},
 };
 
 fn usage() -> ! {
     eprintln!(
         "\
-        Usage: unlucky_commit [commit-hash-prefix]\n\
+        Usage: unlucky_commit [commit-hash-prefix | --word [length]]\n\
+        \n\
+        `--word` gives HEAD a random, never-before-used 1337-speak hash made of dictionary words \
+        (default length 7; dictionary from $UNLUCKY_WORDLIST or /usr/share/dict/words; used \
+        hashes are tracked in `.git/unlucky-words`).\n\
         \n\
         `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'o's, 'p's, 'x's, \
         and at most one '+'. An underscore indicates that the hash may have any value in the given \
@@ -32,6 +38,11 @@ fn main() -> Result<(), ParseHashSpecErr> {
             process::exit(0)
         }
         [_, arg] if arg == "-h" || arg == "--help" => usage(),
+        [_, flag] if flag == "--word" => return run_word_mode(words::DEFAULT_LENGTH),
+        [_, flag, len] if flag == "--word" => match len.parse() {
+            Ok(len) if (2..=40).contains(&len) => return run_word_mode(len),
+            _ => usage(),
+        },
         [_, prefix] => Some(prefix.as_str()),
         [_] => None,
         _ => usage(),
@@ -39,16 +50,63 @@ fn main() -> Result<(), ParseHashSpecErr> {
 
     let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
     if looks_like_sha256_repository(&existing_commit) {
-        run_unlucky_commit::<Sha256>(&existing_commit, maybe_prefix)
+        run_unlucky_commit::<Sha256>(&existing_commit, maybe_prefix).map(drop)
     } else {
-        run_unlucky_commit::<Sha1>(&existing_commit, maybe_prefix)
+        run_unlucky_commit::<Sha1>(&existing_commit, maybe_prefix).map(drop)
     }
+}
+
+fn run_word_mode(len: usize) -> Result<(), ParseHashSpecErr> {
+    let wordlist = env::var("UNLUCKY_WORDLIST").unwrap_or_else(|_| words::DEFAULT_WORDLIST.into());
+    let dict = words::Dictionary::load(Path::new(&wordlist), len).unwrap_or_else(|e| {
+        eprintln!("Can't read wordlist {wordlist}: {e}");
+        process::exit(1)
+    });
+    if dict.is_empty() {
+        eprintln!("No words in {wordlist} can be spelled in hex-leet. Tragic.");
+        process::exit(1)
+    }
+
+    let ledger_path = String::from_utf8(spawn_git(&["rev-parse", "--git-path", "unlucky-words"], None))
+        .unwrap();
+    let mut ledger = words::Ledger::load(ledger_path.trim_end().into());
+    let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
+    let mut rng = words::Rng::new();
+
+    for _ in 0..100_000 {
+        let Some((phrase, prefix)) = dict.random_prefix(&mut rng, len) else {
+            continue;
+        };
+        // Skip prefixes we've handed out before, or that already name some git object.
+        if ledger.contains(&prefix)
+            || !spawn_git(&["rev-parse", &format!("--disambiguate={prefix}")], None).is_empty()
+        {
+            continue;
+        }
+
+        let hash = if looks_like_sha256_repository(&existing_commit) {
+            run_unlucky_commit::<Sha256>(&existing_commit, Some(&prefix))?
+        } else {
+            run_unlucky_commit::<Sha1>(&existing_commit, Some(&prefix))?
+        };
+        ledger.record(&prefix, &phrase, &hash).unwrap_or_else(|e| {
+            eprintln!("Warning: couldn't update the hash ledger: {e}");
+        });
+        println!(
+            "🎩 {prefix} = \"{phrase}\" ({} words in the dictionary, hash #{} in your hall of fame)",
+            dict.word_count(),
+            ledger.len()
+        );
+        return Ok(());
+    }
+    eprintln!("Ran out of fresh words. Your hall of fame is impressively full.");
+    process::exit(1)
 }
 
 fn run_unlucky_commit<H: GitHashFn>(
     existing_commit: &[u8],
     maybe_prefix: Option<&str>,
-) -> Result<(), ParseHashSpecErr> {
+) -> Result<String, ParseHashSpecErr> {
     let hash_spec: HashSpec<H> = maybe_prefix
         .map(str::parse)
         .transpose()?
@@ -81,7 +139,7 @@ fn run_unlucky_commit<H: GitHashFn>(
             None,
         );
 
-        Ok(())
+        Ok(new_hash)
     } else {
         eprintln!(
             "Sorry, failed to find a commit matching the given prefix despite searching hundreds \

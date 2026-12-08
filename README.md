@@ -51,6 +51,24 @@ $ git log
 
 As a demonstration, see the latest commits in this repository.
 
+## Word mode (1337 speak)
+
+```bash
+$ unlucky-commit --word        # or: --word 8 for an 8-nibble hash
+🎩 f1099ed = "flogged" (2795 words in the dictionary, hash #3 in your hall of fame)
+```
+
+Rewrites `HEAD` to a random hash spelled by one or more words from
+`/usr/share/dict/words` (override with `UNLUCKY_WORDLIST`), using letter-for-digit
+substitutions (`a`→`4`, `b`→`8`/`6`, `e`→`3`, `g`→`9`/`6`, `i`/`l`→`1`, `o`→`0`,
+`q`→`9`, `s`→`5`, `t`→`7`, `z`→`2`; `c`, `d`, `f` stay). Prefixes already used are
+recorded in `.git/unlucky-words`, and any prefix that already names a git object
+is skipped. To do this on every commit:
+
+```bash
+printf '#!/bin/sh\nunlucky-commit --word\n' > .git/hooks/post-commit && chmod +x .git/hooks/post-commit
+```
+
 ## How?
 
 `unlucky-commit` amends your commit messages by adding a few characters of
