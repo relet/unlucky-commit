@@ -124,10 +124,10 @@ pub struct HashSpec<H: GitHashFn> {
     /// Mask containing bits set to 1 if the bit at that position is specified, and 0 otherwise.
     mask: H::State,
     /// Bit 3 of each four-bit slot is set to 1 if the corresponding hash nibble is constrained to
-    /// a class of values ("n" = decimal digits 0-9, "x" = hex letters a-f, or "p" = decimal digits
-    /// 1-9), and all other bits are set to 0. Nibble classes can't be encoded in the `data` and
-    /// `mask` bit masks, because e.g. the set {0, 1, ..., 9} of allowed values isn't defined by
-    /// fixing individual bits.
+    /// a non-bitmask class of values ("n" = decimal digits 0-9, "x" = hex letters a-f, or "p" =
+    /// decimal digits 1-9), and all other bits are set to 0. These classes can't be encoded in
+    /// `data` and `mask`, because e.g. {0, 1, ..., 9} isn't defined by fixing individual bits
+    /// (unlike "o" = octal digits 0-7, which fixes bit 3 to 0 via `mask`/`data`).
     nibble_classes: H::State,
     /// Same layout as `nibble_classes`, but only containing the bits for nibbles constrained
     /// to "x" (hex letters a-f).
@@ -150,7 +150,7 @@ pub enum ParseHashSpecErr {
     /// The input string is longer than a hash with the specified algorithm
     TooLong,
     /// The input string contains characters which are neither hex characters nor one of the
-    /// allowed placeholder characters ('_', 'n', 'x', or 'p').
+    /// allowed placeholder characters ('_', 'n', 'o', 'p', or 'x').
     InvalidCharacter(char),
     /// The input string contains '+' in an invalid position (at most one '+' may appear, and it
     /// must follow a symbol to repeat).
@@ -865,9 +865,10 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
     ///   given position;
     /// * `_`, indicating that the hash can have any value at the given position;
     /// * `n` or `N`, indicating that the hash must have a decimal digit (0-9) at the given position;
-    /// * `x` or `X`, indicating that the hash must have a hex letter (a-f) at the given position;
+    /// * `o` or `O`, indicating that the hash must have an octal digit (0-7) at the given position;
     /// * `p` or `P`, indicating that the hash must have a positive decimal digit (1-9) at the
     ///   given position;
+    /// * `x` or `X`, indicating that the hash must have a hex letter (a-f) at the given position;
     /// * an optional `+` (at most one), repeating the immediately preceding symbol as many times as
     ///   needed to fill the rest of the hash (e.g. `0en+` or `_+0000`).
     ///
@@ -939,14 +940,12 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
                             *mask_word |= 0xf << slot_bit_offset;
                         } else {
                             match hash_spec_character {
-                                // The '_' character is allowed as an "any value is allowed here" placeholder
-                                // (corresponds to a 0 in both the data slot and the mask slot). The 'n', 'x',
-                                // and 'p' characters constrain the nibble to a class of values -- decimal digits
-                                // (0-9) for 'n', hex letters (a-f) for 'x', and decimal digits (1-9) for 'p'.
-                                // Class constraints are recorded in the per-nibble class masks (with bit 3 of
-                                // the nibble's slot set), since sets of values like {0, 1, ..., 9} can't be
-                                // encoded as bit masks. All other non-hex characters are disallowed.
+                                // '_' leaves data/mask 0 (any nibble). 'o' requires 0-7, i.e. bit
+                                // 3 clear, so it encodes directly in `mask` (0x8) with `data` 0.
+                                // 'n' (0-9), 'x' (a-f), and 'p' (1-9) can't be expressed as a
+                                // single bitmask, so they set bit 3 in the per-nibble class masks.
                                 '_' => {}
+                                'o' | 'O' => *mask_word |= 0x8 << slot_bit_offset,
                                 'n' | 'N' => *nibble_class_word |= 0x8 << slot_bit_offset,
                                 'x' | 'X' => {
                                     *nibble_class_word |= 0x8 << slot_bit_offset;
@@ -990,7 +989,7 @@ impl Display for ParseHashSpecErr {
             Self::TooLong => write!(f, "hash spec can't be longer than an actual hash"),
             Self::InvalidCharacter(c) => write!(
                 f,
-                "hash spec contains invalid character '{}' (only hex characters, '_', 'n', 'x', 'p', and '+' are allowed)",
+                "hash spec contains invalid character '{}' (only hex characters, '_', 'n', 'o', 'p', 'x', and '+' are allowed)",
                 c
             ),
             Self::InvalidRepeat => write!(

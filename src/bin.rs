@@ -14,12 +14,12 @@ fn usage() -> ! {
         "\
         Usage: unlucky_commit [commit-hash-prefix]\n\
         \n\
-        `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'x's, 'p's, and at \
-        most one '+'. An underscore indicates that the hash may have any value in the given \
-        position; 'n' indicates that it must have a decimal digit (0-9); 'x' indicates that it \
-        must have a hex letter (a-f); 'p' indicates that it must have a positive decimal digit \
-        (1-9); and '+' repeats the preceding symbol to fill the remaining length of the hash \
-        (e.g. '0en+' or '_+0000').
+        `commit-hash-prefix` must contain hex characters, underscores, 'n's, 'o's, 'p's, 'x's, \
+        and at most one '+'. An underscore indicates that the hash may have any value in the given \
+        position; 'n' indicates that it must have a decimal digit (0-9); 'o' indicates that it \
+        must have an octal digit (0-7); 'p' indicates that it must have a positive decimal digit \
+        (1-9); 'x' indicates that it must have a hex letter (a-f); and '+' repeats the preceding \
+        symbol to fill the remaining length of the hash (e.g. '0en+' or '_+0000').
             "
     );
     process::exit(1)

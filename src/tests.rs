@@ -1175,7 +1175,7 @@ fn parse_hash_spec_capital_class_letters() {
 
 #[test]
 fn parse_hash_spec_invalid_class_like_chars() {
-    // Only lowercase and uppercase 'n'/'x' are allowed as class placeholders
+    // Only lowercase and uppercase 'n'/'o'/'p'/'x' are allowed as class placeholders
     assert_eq!(
         "abcdeg".parse::<HashSpec<Sha1>>(),
         Err(ParseHashSpecErr::InvalidCharacter('g'))
@@ -1976,4 +1976,342 @@ fn search_success_with_suffix_repeat_in_spec() {
             ]
         })
     );
+}
+
+#[test]
+fn parse_hash_spec_octal_digits() {
+    assert_eq!(
+        "ooo".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0x88_80_00_00, 0, 0, 0, 0],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!("OOO".parse::<HashSpec<Sha1>>(), "ooo".parse());
+}
+
+#[test]
+fn parse_hash_spec_octal_mixed_with_exact_and_classes() {
+    assert_eq!(
+        "1o_OnpxO".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0x10_00_00_00, 0, 0, 0, 0],
+            mask: [0xf8_08_00_08, 0, 0, 0, 0],
+            nibble_classes: [0x00_00_88_80, 0, 0, 0, 0],
+            hex_letter_nibbles: [0x00_00_00_80, 0, 0, 0, 0],
+            positive_digit_nibbles: [0x00_00_08_00, 0, 0, 0, 0],
+            has_nibble_classes: true,
+        })
+    );
+}
+
+#[test]
+fn parse_hash_spec_repeat_octal() {
+    assert_eq!(
+        "o+".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0x88_88_88_88; 5],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!("O+".parse::<HashSpec<Sha1>>(), "o+".parse());
+    assert_eq!(
+        "0o+".parse(),
+        Ok(HashSpec::<Sha256> {
+            data: [0; 8],
+            mask: [
+                0xf8_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+                0x88_88_88_88,
+            ],
+            nibble_classes: [0; 8],
+            hex_letter_nibbles: [0; 8],
+            positive_digit_nibbles: [0; 8],
+            has_nibble_classes: false,
+        })
+    );
+    assert_eq!(
+        "_+ooo".parse(),
+        Ok(HashSpec::<Sha1> {
+            data: [0; 5],
+            mask: [0, 0, 0, 0, 0x00_00_08_88],
+            nibble_classes: [0; 5],
+            hex_letter_nibbles: [0; 5],
+            positive_digit_nibbles: [0; 5],
+            has_nibble_classes: false,
+        })
+    );
+}
+
+#[test]
+fn hash_spec_matches_octal_nibble() {
+    for nibble_pos in 0..8 {
+        let spec: HashSpec<Sha1> = format!("{}o", "_".repeat(nibble_pos)).parse().unwrap();
+        let shift = (7 - nibble_pos) * 4;
+        for nibble in 0u32..16 {
+            let word = !(0xfu32 << shift) | (nibble << shift);
+            assert_eq!(
+                spec.matches(&[word, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff]),
+                nibble < 8,
+                "nibble {:#x} at position {}",
+                nibble,
+                nibble_pos
+            );
+        }
+    }
+}
+
+#[test]
+fn hash_spec_matches_octal_repeat_and_combined() {
+    let octal_sha1: HashSpec<Sha1> = "0o+".parse().unwrap();
+    assert!(octal_sha1.matches(&[0x01234567, 0x76543210, 0x00000000, 0x77777777, 0x01234567]));
+    assert!(!octal_sha1.matches(&[0x11234567, 0x76543210, 0x00000000, 0x77777777, 0x01234567]));
+    assert!(!octal_sha1.matches(&[0x01234567, 0x76543210, 0x00080000, 0x77777777, 0x01234567]));
+    assert!(!octal_sha1.matches(&[0x01234567, 0x76543210, 0x00000000, 0x77777777, 0x01234568]));
+    assert!(!octal_sha1.matches(&[0x01234567, 0x76543210, 0x00000000, 0x77777777, 0x0123456f]));
+
+    let octal_sha256: HashSpec<Sha256> = "0o+".parse().unwrap();
+    assert!(octal_sha256.matches(&[0x01234567; 8]));
+    assert!(!octal_sha256.matches(&[
+        0x01234567, 0x01234567, 0x01234567, 0x01234567, 0x01234567, 0x01234567, 0x01234567,
+        0x01234569,
+    ]));
+
+    let mixed: HashSpec<Sha1> = "1o_npx".parse().unwrap();
+    assert!(mixed.matches(&[0x10f01a00, 0, 0, 0, 0]));
+    assert!(mixed.matches(&[0x17f99f00, 0, 0, 0, 0]));
+    assert!(!mixed.matches(&[0x18f01a00, 0, 0, 0, 0]));
+    assert!(!mixed.matches(&[0x1af01a00, 0, 0, 0, 0]));
+    assert!(!mixed.matches(&[0x17fa1a00, 0, 0, 0, 0]));
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn estimated_attempts_needed_octal() {
+    assert_eq!(
+        "o".parse::<HashSpec<Sha1>>()
+            .unwrap()
+            .estimated_attempts_needed(),
+        2
+    );
+    assert_eq!(
+        "ooo"
+            .parse::<HashSpec<Sha1>>()
+            .unwrap()
+            .estimated_attempts_needed(),
+        8
+    );
+    assert_eq!(
+        "0o".parse::<HashSpec<Sha1>>()
+            .unwrap()
+            .estimated_attempts_needed(),
+        32
+    );
+    assert_eq!(
+        "o+".parse::<HashSpec<Sha1>>()
+            .unwrap()
+            .estimated_attempts_needed(),
+        1 << 40
+    );
+    assert_eq!(
+        "o+".parse::<HashSpec<Sha256>>()
+            .unwrap()
+            .estimated_attempts_needed(),
+        u64::MAX
+    );
+}
+
+#[test]
+fn search_success_with_octal_in_spec() {
+    let found_commit = HashSearchWorker::<Sha1>::new(
+        format!(
+            test_commit_without_signature!(),
+            static_padding = "",
+            dynamic_padding = ""
+        )
+        .as_bytes(),
+        "0oooooo".parse().unwrap(),
+    )
+    .with_capped_search_space(1 << 20)
+    .search()
+    .unwrap();
+
+    let hash = found_commit.hex_hash();
+    assert!(
+        hash.as_bytes()[0] == b'0'
+            && hash.as_bytes()[1..7]
+                .iter()
+                .all(|&byte| matches!(byte, b'0'..=b'7')),
+        "found commit with hash {}, which doesn't match the '0oooooo' spec",
+        hash
+    );
+    assert_eq!(
+        GitCommit::<Sha1>::new(found_commit.object()).hex_hash(),
+        hash
+    );
+
+    let mixed_commit = HashSearchWorker::<Sha1>::new(
+        format!(
+            test_commit_without_signature!(),
+            static_padding = "",
+            dynamic_padding = ""
+        )
+        .as_bytes(),
+        "opnxo".parse().unwrap(),
+    )
+    .with_capped_search_space(1 << 20)
+    .search()
+    .unwrap();
+
+    let mixed_hash = mixed_commit.hex_hash();
+    let bytes = mixed_hash.as_bytes();
+    assert!(
+        matches!(bytes[0], b'0'..=b'7')
+            && matches!(bytes[1], b'1'..=b'9')
+            && bytes[2].is_ascii_digit()
+            && matches!(bytes[3], b'a'..=b'f')
+            && matches!(bytes[4], b'0'..=b'7'),
+        "found commit with hash {}, which doesn't match the 'opnxo' spec",
+        mixed_hash
+    );
+    assert_eq!(
+        GitCommit::<Sha1>::new(mixed_commit.object()).hex_hash(),
+        mixed_hash
+    );
+}
+
+#[test]
+fn search_success_with_octal_known_commits() {
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1e428ec25b1ea88389165eeb3fbdffbf7co+".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search(),
+        Some(GitCommit {
+            object: format!(
+                test_commit_without_signature!(),
+                static_padding = " ".repeat(61),
+                dynamic_padding = "  \t                                             "
+            )
+            .into_bytes(),
+            hash: [0x8f1e428e, 0xc25b1ea8, 0x8389165e, 0xeb3fbdff, 0xbf7c3267]
+        })
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84oo5eo".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search(),
+        Some(GitCommit {
+            object: format!(
+                test_commit_without_signature!(),
+                static_padding = " ".repeat(61),
+                dynamic_padding = "      \t                                         "
+            )
+            .into_bytes(),
+            hash: [
+                0x8d84635e, 0x3c969997, 0x8993a0b2, 0x7b144cd1, 0x97abdfdc, 0x88223259, 0x116651b4,
+                0x0076f9f6
+            ]
+        })
+    );
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_octal_gpu_cpu_parity() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1eoo8e".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha1>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8f1eoo8e".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
+    )
+}
+
+#[cfg(feature = "opencl")]
+#[test]
+fn search_success_with_octal_gpu_cpu_parity_sha256() {
+    assert!(
+        HashSearchWorker::<Sha1>::gpus_available(),
+        "\
+            Cannot run test because no GPUs are available. Consider using \
+            `cargo test --no-default-features` to ignore tests that require GPUs."
+    );
+    assert_eq!(
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84oo5eo".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_cpus(),
+        HashSearchWorker::<Sha256>::new(
+            format!(
+                test_commit_without_signature!(),
+                static_padding = "",
+                dynamic_padding = ""
+            )
+            .as_bytes(),
+            "8d84oo5eo".parse().unwrap(),
+        )
+        .with_capped_search_space(100)
+        .search_with_gpu()
+        .unwrap()
+    )
 }

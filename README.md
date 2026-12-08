@@ -9,7 +9,9 @@ An “enhanced” fork of
 
 ![Louis Tully from Ghostbusters saying “Yes, have some!”](.assets/yes_have_some.jpg)
 
-## What?
+Only on the code, though. The post-fork changes to the README are 100% organic.
+
+## WTF‽
 
 With this simple tool, you can manipulate your git commit hashes in various
 ways.
@@ -17,19 +19,34 @@ ways.
 ```bash
 $ git log
 1f6383a Some commit
-$ unlucky-commit
+
+$ unlucky-commit 0000000
 $ git log
 0000000 Some commit
+
+$ unlucky-commit 8675309
+$ git log
+8675309 Some commit
+
 $ unlucky-commit 0epn+
 $ git log
 0e42384 Some commit
+
 $ unlucky-commit pepn+
+$ git log
 5e19514 Some commit
+
 $ unlucky-commit pn+
 $ git log
 2851945 Some commit
+
 $ unlucky-commit xxxxxxx
+$ git log
 acedeff Some commit
+
+$ unlucky-commit 0oooooo
+$ git log
+0175742 Some commit
 ```
 
 As a demonstration, see the latest commits in this repository.
@@ -47,17 +64,19 @@ Commit hash specifiers - implicitly anchored to the start:
 
 * `_`: Any nybble from `0`-`9`, `a`-`f`.
 * `n`: Any nybble from `0`-`9`.
+* `o`: Any nybble from `0`-`7`.
 * `p`: Any nybble from `1`-`9`.
 * `x`: Any nybble from `a`-`f`.
 * `0`-`9`, `a`-`f`: That specific nybble.
-* `+`: Previously specified nybble class repeated to fill out the hash.
+* `+`: Previously specified nybble class repeated to fill out the *full* hash.
 
 Examples:
 
 * `unlucky-commit nnnnnnn`: Find a commit hash starting with seven digits.
-* `unlucky-commit _+0000`: Find a commit hash ending with `0000`, and
+* `unlucky-commit _+0000`: Find a commit hash ending with `0000`.
 * `unlucky-commit 0en+`: Find a hash of the form `0e` followed by only
-digits, which compares equal to `0` under PHP's loose comparison rules.
+  digits, which compares equal to `0` under PHP's loose comparison rules. Any
+  lulz this causes are strictly the user’s responsibility.
 
 ## Why?
 
@@ -75,8 +94,8 @@ Depending on your `cargo` setup, this will usually add the binary to your
 Alternatively, you can build from source:
 
 ```
-git clone https://github.com/not-an-aardvark/lucky-commit
-cd lucky-commit/
+git clone https://github.com/ryancdotorg/unlucky-commit
+cd unlucky-commit/
 cargo build --release
 ```
 
@@ -117,10 +136,13 @@ I can’t be arsed, and I’d say I’m sorry for that, but it would be a lie.
 whether you GPG-sign your commits, and whether you use experimental git
 features.
 
+Note that the default commit hash specifier requires trivial compute and is
+perceptually instant on a potato.
+
 ### Hash rate
 
 `unlucky-commit`’s main bottleneck is SHA1 throughput. The default hash prefix
-of `xxxxxxx` has length 7, and on average needs to compute (⅜)⁻⁷ ÷ 2 ≈ 479 SHA1
+of `xxxxxxx` has length 7, and on average needs to compute (⅜)⁻⁷ ≈ 959 SHA1
 hashes.
 
 For non-GPG-signed commits, `unlucky-commit` adds its whitespace to a
