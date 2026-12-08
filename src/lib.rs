@@ -979,7 +979,7 @@ impl<H: GitHashFn> FromStr for HashSpec<H> {
 
 impl<H: GitHashFn> Default for HashSpec<H> {
     fn default() -> Self {
-        "0000000".parse().unwrap()
+        "xxxxxxx".parse().unwrap()
     }
 }
 

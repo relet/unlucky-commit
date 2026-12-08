@@ -2,7 +2,7 @@
 name = "unlucky_commit"
 version = "2.3.0"
 authors = ["Teddy Katz <teddy.katz@gmail.com>", "Ryan Castellucci <code@ryanc.org>"]
-edition = "2018"
+edition = "2024"
 description = "Make your git commits unlucky!"
 repository = "https://github.com/ryancdotorg/unlucky-commit"
 license = "MIT"
@@ -19,7 +19,7 @@ default = ["opencl"]
 opencl = ["ocl"]
 
 [[bin]]
-name = "unlucky_commit"
+name = "unlucky-commit"
 path = "src/bin.rs"
 
 [dependencies]
@@ -32,7 +32,7 @@ sha2 = { version = "0.11", default-features = false }
 "sha-1" = { version = "0.10", "default-features" = false, features = ["compress"] }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-"sha-1" = { version = "0.10", "default-features" = false, features = ["compress"] }
+"sha-1" = { version = "0.10", "default-features" = false, features = ["compress", "sha1-asm"] }
 
 [profile.release]
 lto = true
