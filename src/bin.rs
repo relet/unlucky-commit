@@ -1,4 +1,5 @@
 mod benchmark;
+mod stamp;
 mod words;
 
 use unlucky_commit::{
@@ -14,7 +15,10 @@ use std::{
 fn usage() -> ! {
     eprintln!(
         "\
-        Usage: unlucky_commit [commit-hash-prefix | --word [length]]\n\
+        Usage: unlucky_commit [commit-hash-prefix | --word [length] | --date | --time]\n\
+        \n\
+        `--date` gives HEAD a hash starting with today's date as YYYMMDD (year without its \
+        millennium, e.g. 0261209); `--time` uses YY, the month as one hex digit (1-9, a-c), DDHHmm (e.g. 26c091017).\n\
         \n\
         `--word` gives HEAD a random, never-before-used 1337-speak hash made of dictionary words \
         (default length 7; dictionary from $UNLUCKY_WORDLIST or /usr/share/dict/words; used \
@@ -38,6 +42,8 @@ fn main() -> Result<(), ParseHashSpecErr> {
             process::exit(0)
         }
         [_, arg] if arg == "-h" || arg == "--help" => usage(),
+        [_, flag] if flag == "--date" => return run_stamp_mode(stamp::date_prefix),
+        [_, flag] if flag == "--time" => return run_stamp_mode(stamp::time_prefix),
         [_, flag] if flag == "--word" => return run_word_mode(words::DEFAULT_LENGTH),
         [_, flag, len] if flag == "--word" => match len.parse() {
             Ok(len) if (2..=40).contains(&len) => return run_word_mode(len),
@@ -54,6 +60,24 @@ fn main() -> Result<(), ParseHashSpecErr> {
     } else {
         run_unlucky_commit::<Sha1>(&existing_commit, maybe_prefix).map(drop)
     }
+}
+
+fn run_stamp_mode(
+    make_prefix: fn(&str) -> Option<String>,
+) -> Result<(), ParseHashSpecErr> {
+    // The ident line ends with "<unix seconds> <tz offset>".
+    let ident = String::from_utf8(spawn_git(&["var", "GIT_COMMITTER_IDENT"], None)).unwrap();
+    let mut tail = ident.split_whitespace().rev().take(2).collect::<Vec<_>>();
+    tail.reverse();
+    let prefix = make_prefix(&tail.join(" ")).expect("couldn't parse git's idea of the current date");
+    let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
+    let hash = if looks_like_sha256_repository(&existing_commit) {
+        run_unlucky_commit::<Sha256>(&existing_commit, Some(&prefix))?
+    } else {
+        run_unlucky_commit::<Sha1>(&existing_commit, Some(&prefix))?
+    };
+    println!("📅 {prefix} ({hash})");
+    Ok(())
 }
 
 fn run_word_mode(len: usize) -> Result<(), ParseHashSpecErr> {

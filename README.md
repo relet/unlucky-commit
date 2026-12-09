@@ -69,6 +69,17 @@ is skipped. To do this on every commit:
 printf '#!/bin/sh\nunlucky-commit --word\n' > .git/hooks/post-commit && chmod +x .git/hooks/post-commit
 ```
 
+## Date mode
+
+* `unlucky-commit --date`: hash starts with today's date as `YYYMMDD`, i.e. the
+  year without its millennium (2026-12-09 → `0261209`).
+* `unlucky-commit --time`: hash starts with `YY`, the month as one hex digit
+  (`1`-`9`, `a`=Oct, `b`=Nov, `c`=Dec), then `DDHHmm` (2026-12-09 10:17 →
+  `26c091017`). That is 9 fixed nibbles, so expect a few minutes on a CPU.
+
+Local time is used. Date prefixes are not tracked or de-duplicated: commits made
+on the same day will share a prefix.
+
 ## How?
 
 `unlucky-commit` amends your commit messages by adding a few characters of
