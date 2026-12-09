@@ -77,8 +77,13 @@ printf '#!/bin/sh\nunlucky-commit --word\n' > .git/hooks/post-commit && chmod +x
   (`1`-`9`, `a`=Oct, `b`=Nov, `c`=Dec), then `DDHHmm` (2026-12-09 10:17 →
   `26c091017`). That is 9 fixed nibbles, so expect a few minutes on a CPU.
 
-Local time is used. Date prefixes are not tracked or de-duplicated: commits made
-on the same day will share a prefix.
+* `unlucky-commit --day`: `YYMMDD` plus a per-day counter digit, in the order
+  `a`-`f`, then `0`-`9` (2026-12-09 → `261209a`, `261209b`, ...). A counter is
+  only used up by earlier commits in the history, so re-running on the same commit
+  keeps its counter. Up to 16 distinct hashes per day.
+
+Local time is used. `--date` and `--time` prefixes are not tracked: commits made
+within the same day (or minute) will share a prefix.
 
 ## How?
 

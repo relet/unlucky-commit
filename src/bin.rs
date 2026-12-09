@@ -15,10 +15,13 @@ use std::{
 fn usage() -> ! {
     eprintln!(
         "\
-        Usage: unlucky_commit [commit-hash-prefix | --word [length] | --date | --time]\n\
+        Usage: unlucky_commit [commit-hash-prefix | --word [length] | --date | --time | --day]\n\
         \n\
         `--date` gives HEAD a hash starting with today's date as YYYMMDD (year without its \
         millennium, e.g. 0261209); `--time` uses YY, the month as one hex digit (1-9, a-c), DDHHmm (e.g. 26c091017).\n\
+        \n\
+        `--day` gives HEAD YYMMDD plus a per-day counter digit (a, b, c, d, e, f, then 0-9), \
+        e.g. 261209a, 261209b, ... A counter is only used up by earlier commits in the history.\n\
         \n\
         `--word` gives HEAD a random, never-before-used 1337-speak hash made of dictionary words \
         (default length 7; dictionary from $UNLUCKY_WORDLIST or /usr/share/dict/words; used \
@@ -43,6 +46,7 @@ fn main() -> Result<(), ParseHashSpecErr> {
         }
         [_, arg] if arg == "-h" || arg == "--help" => usage(),
         [_, flag] if flag == "--date" => return run_stamp_mode(stamp::date_prefix),
+        [_, flag] if flag == "--day" => return run_day_mode(),
         [_, flag] if flag == "--time" => return run_stamp_mode(stamp::time_prefix),
         [_, flag] if flag == "--word" => return run_word_mode(words::DEFAULT_LENGTH),
         [_, flag, len] if flag == "--word" => match len.parse() {
@@ -62,21 +66,58 @@ fn main() -> Result<(), ParseHashSpecErr> {
     }
 }
 
-fn run_stamp_mode(
-    make_prefix: fn(&str) -> Option<String>,
-) -> Result<(), ParseHashSpecErr> {
+fn git_now() -> String {
     // The ident line ends with "<unix seconds> <tz offset>".
     let ident = String::from_utf8(spawn_git(&["var", "GIT_COMMITTER_IDENT"], None)).unwrap();
     let mut tail = ident.split_whitespace().rev().take(2).collect::<Vec<_>>();
     tail.reverse();
-    let prefix = make_prefix(&tail.join(" ")).expect("couldn't parse git's idea of the current date");
+    tail.join(" ")
+}
+
+fn amend_head(prefix: &str) -> Result<String, ParseHashSpecErr> {
     let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
-    let hash = if looks_like_sha256_repository(&existing_commit) {
-        run_unlucky_commit::<Sha256>(&existing_commit, Some(&prefix))?
+    if looks_like_sha256_repository(&existing_commit) {
+        run_unlucky_commit::<Sha256>(&existing_commit, Some(prefix))
     } else {
-        run_unlucky_commit::<Sha1>(&existing_commit, Some(&prefix))?
-    };
+        run_unlucky_commit::<Sha1>(&existing_commit, Some(prefix))
+    }
+}
+
+fn load_ledger() -> words::Ledger {
+    let path = String::from_utf8(spawn_git(&["rev-parse", "--git-path", "unlucky-words"], None))
+        .unwrap();
+    words::Ledger::load(path.trim_end().into())
+}
+
+fn run_stamp_mode(
+    make_prefix: fn(&str) -> Option<String>,
+) -> Result<(), ParseHashSpecErr> {
+    let prefix = make_prefix(&git_now()).expect("couldn't parse git's idea of the current date");
+    let hash = amend_head(&prefix)?;
     println!("📅 {prefix} ({hash})");
+    Ok(())
+}
+
+fn run_day_mode() -> Result<(), ParseHashSpecErr> {
+    let day = stamp::day_prefix(&git_now()).expect("couldn't parse git's idea of the current date");
+    // Counters are taken only by earlier commits, so re-running on HEAD keeps its counter.
+    let history = String::from_utf8(spawn_git(&["rev-list", "HEAD"], None)).unwrap();
+    let head = history.lines().next().unwrap_or_default().to_string();
+    let used: Vec<&str> = history.lines().skip(1).filter(|h| h.starts_with(&day)).collect();
+    let free = "abcdef0123456789".chars().find_map(|digit| {
+        let prefix = format!("{day}{digit}");
+        (!used.iter().any(|h| h.starts_with(&prefix))).then_some((digit, prefix))
+    });
+    let Some((digit, prefix)) = free else {
+        eprintln!("All 16 hashes for {day} are used up. Go home.");
+        process::exit(1)
+    };
+    if head.starts_with(&prefix) {
+        println!("📆 {prefix} (already commit '{digit}' of {day}, {head})");
+        return Ok(());
+    }
+    let hash = amend_head(&prefix)?;
+    println!("📆 {prefix} (commit '{digit}' of {day}, {hash})");
     Ok(())
 }
 
@@ -91,9 +132,7 @@ fn run_word_mode(len: usize) -> Result<(), ParseHashSpecErr> {
         process::exit(1)
     }
 
-    let ledger_path = String::from_utf8(spawn_git(&["rev-parse", "--git-path", "unlucky-words"], None))
-        .unwrap();
-    let mut ledger = words::Ledger::load(ledger_path.trim_end().into());
+    let mut ledger = load_ledger();
     let existing_commit = spawn_git(&["cat-file", "commit", "HEAD"], None);
     let mut rng = words::Rng::new();
 

@@ -30,6 +30,12 @@ pub fn date_prefix(git_date: &str) -> Option<String> {
     Some(format!("{:03}{:02}{:02}", y % 1000, m, d))
 }
 
+/// `261209` for 2026-12-09.
+pub fn day_prefix(git_date: &str) -> Option<String> {
+    let (y, m, d, _, _) = local_fields(git_date)?;
+    Some(format!("{:02}{:02}{:02}", y % 100, m, d))
+}
+
 /// `26c091017` (YY, month as one hex digit, DD, HH, mm) for 2026-12-09 10:17.
 pub fn time_prefix(git_date: &str) -> Option<String> {
     let (y, m, d, h, min) = local_fields(git_date)?;
@@ -45,6 +51,11 @@ mod tests {
         // 2026-12-09 09:17:57 UTC, shown in UTC+1
         assert_eq!(date_prefix("1796807877 +0100").unwrap(), "0261209");
         assert_eq!(time_prefix("1796807877 +0100").unwrap(), "26c091017");
+    }
+
+    #[test]
+    fn day() {
+        assert_eq!(day_prefix("1796807877 +0100").unwrap(), "261209");
     }
 
     #[test]
