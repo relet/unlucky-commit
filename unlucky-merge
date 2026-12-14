@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Squash-merge a GitHub PR locally, give the result an unlucky hash, push it,
+# and close the PR with a pointer to the new commit.
+#
+# Usage: unlucky-merge <pr-number>
+#
+# UNLUCKY_ARGS selects the hash style (default: --day), e.g.
+#   UNLUCKY_ARGS=--word unlucky-merge 123
+#   UNLUCKY_ARGS=0e42+  unlucky-merge 123
+#
+# Needs: git, gh (authenticated), unlucky-commit on PATH, and permission to push
+# directly to the PR's base branch.
+set -euo pipefail
+
+[[ $# -eq 1 && $1 =~ ^[0-9]+$ ]] || { echo "Usage: ${0##*/} <pr-number>" >&2; exit 1; }
+pr=$1
+read -r -a unlucky_args <<< "${UNLUCKY_ARGS:---day}"
+
+if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+    echo "Working tree has uncommitted changes; commit or stash them first." >&2
+    exit 1
+fi
+
+IFS=$'\t' read -r state base title < <(
+    gh pr view "$pr" --json state,baseRefName,title \
+        --jq '[.state, .baseRefName, .title] | @tsv'
+)
+if [[ $state != OPEN ]]; then
+    echo "PR #$pr is $state, not OPEN." >&2
+    exit 1
+fi
+
+git fetch origin "$base" "pull/$pr/head"
+pr_head=$(git rev-parse FETCH_HEAD)
+
+git switch "$base"
+git merge --ff-only "origin/$base"
+
+if ! git merge --squash "$pr_head"; then
+    git reset --hard HEAD
+    echo "Squash failed (conflicts?). Resolve by updating the PR branch first." >&2
+    exit 1
+fi
+if git diff --cached --quiet; then
+    echo "PR #$pr changes nothing relative to $base." >&2
+    exit 1
+fi
+
+git commit -q -m "$title (#$pr)"
+unlucky-commit "${unlucky_args[@]}"
+
+if ! git push origin "$base"; then
+    echo "Push failed. To undo the local commit: git reset --hard origin/$base" >&2
+    exit 1
+fi
+
+new_hash=$(git rev-parse HEAD)
+gh pr close "$pr" --comment "Squash-merged as $new_hash."
+echo "Merged PR #$pr as ${new_hash:0:7}."
